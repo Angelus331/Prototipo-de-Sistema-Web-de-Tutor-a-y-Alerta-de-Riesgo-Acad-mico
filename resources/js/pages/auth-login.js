@@ -17,6 +17,7 @@ export default () => ({
     errores: {},
     error: '',
     aviso: '',
+    cuentaPendiente: false,
 
     init() {
         if (this.$store.auth.isAuthenticated()) {
@@ -63,6 +64,7 @@ export default () => ({
         if (this.cargando) return;
 
         this.limpiarMensajes();
+        this.cuentaPendiente = false;
         this.cargando = true;
 
         try {
@@ -83,6 +85,7 @@ export default () => ({
             this.errores = error.errores;
             // En credenciales inválidas el texto útil viene en errores.email.
             this.error = error.errores.email?.[0] ?? error.message;
+            this.cuentaPendiente = error.data?.estado_cuenta === 'pendiente_activacion';
         } finally {
             this.cargando = false;
         }

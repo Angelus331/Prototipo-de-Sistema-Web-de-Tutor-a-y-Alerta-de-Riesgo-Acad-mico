@@ -11,7 +11,7 @@
             <form x-show="paso === 'credenciales'" @submit.prevent="iniciarSesion()" class="space-y-4">
                 <div>
                     <label for="email" class="etiqueta">Correo institucional</label>
-                    <input id="email" type="email" autocomplete="email" required class="campo" x-model="email"
+                    <input id="email" type="email" autocomplete="email" required class="campo" x-model="email" @input="cuentaPendiente = false"
                            :aria-invalid="Boolean(errores.email)">
                 </div>
                 <div>
@@ -26,9 +26,8 @@
                 </div>
                 <button type="submit" class="boton-primario w-full" :disabled="cargando" x-text="cargando ? 'Ingresando…' : 'Continuar'">Continuar</button>
 
-                {{-- Siempre visible: una cuenta sin activar no tiene contraseña y el backend responde "Credenciales inválidas". --}}
-                <p class="text-center text-sm text-slate-600">
-                    ¿Aún no activaste tu cuenta?
+                <p class="text-center text-sm text-slate-600" x-show="cuentaPendiente" x-cloak>
+                    ¿No recibiste el enlace o ya venció?
                     <button type="button" class="enlace" @click="reenviarActivacion()" :disabled="cargando">Reenviar activación</button>
                 </p>
             </form>

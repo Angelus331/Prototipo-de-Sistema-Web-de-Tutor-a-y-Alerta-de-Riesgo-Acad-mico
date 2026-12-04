@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\EstadoAsignacion;
+use App\Enums\EstadoCita;
 use App\Enums\EstadoCuenta;
 use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
@@ -168,8 +170,21 @@ class TutorController extends Controller
 
         $nuevo = Tutor::findOrFail($data['nuevo_tutor_id']);
         if (! $nuevo->activo) return $this->fail('Tutor inactivo.', [], 422);
+        if ($nuevo->tipo_especialista !== TipoEspecialista::ACADEMICO) {
+            throw ValidationException::withMessages(['nuevo_tutor_id' => ['El nuevo tutor debe ser académico.']]);
+        }
 
         $nueva = DB::transaction(function () use ($asignacion, $nuevo, $data) {
+            // Se relee con bloqueo para no dejar dos asignaciones activas del mismo estudiante.
+            $asignacion = \App\Models\AsignacionTutoria::whereKey($asignacion->id)->lockForUpdate()->firstOrFail();
+            if ($asignacion->estado !== EstadoAsignacion::ACTIVA) {
+                throw ValidationException::withMessages(['asignacion' => ['Solo se puede reasignar una asignación activa.']]);
+            }
+            // El bloqueo evita que dos reasignaciones simultáneas superen el cupo.
+            $nuevo = Tutor::whereKey($nuevo->id)->lockForUpdate()->firstOrFail();
+            if ($nuevo->asignaciones()->where('estado', 'activa')->count() >= $nuevo->capacidad_maxima) {
+                throw ValidationException::withMessages(['nuevo_tutor_id' => ['El tutor no tiene cupo disponible.']]);
+            }
             $asignacion->update(['estado' => 'reasignada', 'motivo_reasignacion' => $data['motivo_reasignacion']]);
             return \App\Models\AsignacionTutoria::create([
                 'estudiante_id' => $asignacion->estudiante_id,
@@ -225,7 +240,7 @@ class TutorController extends Controller
                 'nivel_riesgo' => $eval?->nivel_riesgo?->value ?? $eval?->nivel_riesgo,
                 'ultima_sesion' => $ultima?->fecha_sesion?->toDateString(),
             ];
-        })->filter(fn($e) => ! $request->filled('nivel_riesgo') || $e['nivel_riesgo'] === $request->string('nivel_riesgo'))->values();
+        })->filter(fn($e) => ! $request->filled('nivel_riesgo') || $e['nivel_riesgo'] === $request->input('nivel_riesgo'))->values();
 
         $sesionesMesQuery = \App\Models\SesionTutoria::whereIn('estudiante_id', $mapped->pluck('estudiante_id'))->whereMonth('fecha_sesion', now()->month)->whereYear('fecha_sesion', now()->year);
         if ($tutor) $sesionesMesQuery->where('tutor_id', $tutor->id);
@@ -266,20 +281,39 @@ class TutorController extends Controller
             if (! $asignacion && ! $tuvoCita) return $this->fail('El psicólogo solo puede registrar sesiones de estudiantes con cita psicológica con él.', [], 403);
         }
 
-        $sesion = \App\Models\SesionTutoria::create([
-            'asignacion_id' => $asignacion?->id,
-            'cita_id' => $data['cita_id'] ?? null,
-            'tutor_id' => $tutor->id,
-            'estudiante_id' => $data['estudiante_id'],
-            'tipo_atencion' => $tipoAtencion,
-            'fecha_sesion' => $data['fecha_sesion'],
-            'observaciones' => $data['observaciones'],
-            'compromisos' => $data['compromisos'] ?? null,
-            'es_confidencial' => $confidencial,
-        ]);
+        $sesion = DB::transaction(function () use ($data, $tutor, $asignacion, $tipoAtencion, $confidencial) {
+            $cita = empty($data['cita_id']) ? null : $this->citaPorCompletar((int) $data['cita_id'], $tutor->id, (int) $data['estudiante_id']);
+
+            $sesion = \App\Models\SesionTutoria::create([
+                'asignacion_id' => $asignacion?->id,
+                'cita_id' => $cita?->id,
+                'tutor_id' => $tutor->id,
+                'estudiante_id' => $data['estudiante_id'],
+                'tipo_atencion' => $tipoAtencion,
+                'fecha_sesion' => $data['fecha_sesion'],
+                'observaciones' => $data['observaciones'],
+                'compromisos' => $data['compromisos'] ?? null,
+                'es_confidencial' => $confidencial,
+            ]);
+            $cita?->update(['estado' => EstadoCita::COMPLETADA]);
+
+            return $sesion;
+        });
 
         $this->audit->log($user->id, 'sesion.registrada', 'sesiones_tutoria', $sesion->id, ['tipo' => $tipoAtencion], $request);
         return $this->ok(['sesion_id' => $sesion->id, 'tipo_atencion' => $tipoAtencion, 'es_confidencial' => $confidencial], 'Sesión registrada.', 201);
+    }
+
+    private function citaPorCompletar(int $citaId, int $tutorId, int $estudianteId): \App\Models\Cita
+    {
+        $cita = \App\Models\Cita::lockForUpdate()->findOrFail($citaId);
+        if ($cita->tutor_id !== $tutorId || $cita->estudiante_id !== $estudianteId) {
+            throw ValidationException::withMessages(['cita_id' => ['La cita no corresponde a este tutor y estudiante.']]);
+        }
+        if (! in_array($cita->estado, [EstadoCita::CONFIRMADA, EstadoCita::REPROGRAMADA], true)) {
+            throw ValidationException::withMessages(['cita_id' => ['La cita está cancelada o ya fue completada.']]);
+        }
+        return $cita;
     }
 
     public function historialSesiones(Request $request)

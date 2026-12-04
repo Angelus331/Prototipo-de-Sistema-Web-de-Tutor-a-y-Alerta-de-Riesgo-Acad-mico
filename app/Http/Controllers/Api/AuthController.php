@@ -29,14 +29,17 @@ class AuthController extends Controller
         ]);
 
         $user = User::where('email', $data['email'])->first();
+        // Una cuenta sin activar no tiene contraseña: se informa antes de comprobar credenciales.
+        if ($user && $user->activo && $user->estado_cuenta === EstadoCuenta::PENDIENTE_ACTIVACION) {
+            return $this->fail('Cuenta pendiente de activación.', [], 403, [
+                'estado_cuenta' => EstadoCuenta::PENDIENTE_ACTIVACION->value,
+            ]);
+        }
         if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => ['Credenciales inválidas.']]);
         }
-        if (! $user->activo || $user->estado_cuenta === EstadoCuenta::BLOQUEADA) {
+        if (! $this->puedeIniciarSesion($user)) {
             return $this->fail('Cuenta no activa.', [], 403);
-        }
-        if ($user->estado_cuenta === EstadoCuenta::PENDIENTE_ACTIVACION) {
-            return $this->fail('Cuenta pendiente de activación.', [], 403);
         }
 
         $code = (string) random_int(100000, 999999);
@@ -71,6 +74,9 @@ class AuthController extends Controller
         if (! $user || ! $user->otp_codigo_hash || ! $user->otp_expira_en || now()->greaterThan($user->otp_expira_en)) {
             return $this->fail('OTP inválido o expirado.', [], 422);
         }
+        if (! $this->puedeIniciarSesion($user)) {
+            return $this->fail('Cuenta no activa.', [], 403);
+        }
         if ($user->otp_intentos >= (int) config('tutoria.otp_max_intentos', 5)) {
             return $this->fail('Máximo de intentos OTP excedido.', [], 429);
         }
@@ -99,6 +105,7 @@ class AuthController extends Controller
                 'apellidos' => $user->apellidos,
                 'email' => $user->email,
                 'rol' => $user->rol?->value ?? $user->rol,
+                'tipo_especialista' => $user->tutor?->tipo_especialista?->value,
             ],
             'ruta_inicio' => $this->rutaInicio($user->rol?->value ?? $user->rol),
         ], 'Autenticación exitosa.');
@@ -173,7 +180,13 @@ class AuthController extends Controller
             'apellidos' => $u->apellidos,
             'rol' => $u->rol?->value ?? $u->rol,
             'estado_cuenta' => $u->estado_cuenta?->value ?? $u->estado_cuenta,
+            'tipo_especialista' => $u->tutor?->tipo_especialista?->value,
         ]);
+    }
+
+    private function puedeIniciarSesion(User $user): bool
+    {
+        return $user->activo && $user->estado_cuenta === EstadoCuenta::ACTIVA;
     }
 
     private function maskEmail(string $email): string

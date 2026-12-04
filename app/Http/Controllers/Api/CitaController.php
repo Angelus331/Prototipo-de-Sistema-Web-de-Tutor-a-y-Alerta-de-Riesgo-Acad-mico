@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\EstadoCita;
 use App\Enums\RolUsuario;
+use App\Enums\TipoCita;
 use App\Http\Controllers\Controller;
 use App\Models\Cita;
 use App\Models\HorarioTutor;
 use App\Models\Tutor;
 use App\Services\AuditService;
 use App\Traits\ApiResponse;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +19,9 @@ use Illuminate\Validation\ValidationException;
 class CitaController extends Controller
 {
     use ApiResponse;
+
+    private const ESTADOS_QUE_OCUPAN = [EstadoCita::CONFIRMADA, EstadoCita::REPROGRAMADA, EstadoCita::COMPLETADA];
+
     public function __construct(private AuditService $audit) {}
 
     public function index(Request $request)
@@ -48,7 +53,8 @@ class CitaController extends Controller
             'hora_inicio' => substr($c->hora_inicio, 0, 5),
             'hora_fin' => substr($c->hora_fin, 0, 5),
             'estado' => $c->estado?->value ?? $c->estado,
-            'motivo_consulta' => $c->motivo_consulta,
+            // Bienestar no ve contenido clínico.
+            'motivo_consulta' => $rol === RolUsuario::BIENESTAR->value && $c->tipo_cita === TipoCita::PSICOLOGICA ? null : $c->motivo_consulta,
         ]);
 
         return $this->ok(['citas' => $citas]);
@@ -60,14 +66,15 @@ class CitaController extends Controller
             'tutor_id' => ['required', 'integer', 'exists:tutores,id'],
             'fecha' => ['required', 'date'],
         ]);
-        $dow = (int) date('N', strtotime($data['fecha']));
-        $horario = HorarioTutor::where('tutor_id', $data['tutor_id'])->where('dia_semana', $dow)->where('activo', true)->first();
+        $horarios = $this->horariosDelDia((int) $data['tutor_id'], $data['fecha'])
+            ->map(fn($h) => ['hora_inicio' => substr($h->hora_inicio,0,5), 'hora_fin' => substr($h->hora_fin,0,5)])->values();
         $bloques = Cita::where('tutor_id', $data['tutor_id'])->whereDate('fecha', $data['fecha'])
-            ->whereIn('estado', [EstadoCita::CONFIRMADA->value, EstadoCita::REPROGRAMADA->value])
+            ->whereIn('estado', self::ESTADOS_QUE_OCUPAN)
             ->get(['hora_inicio','hora_fin']);
 
         return $this->ok([
-            'horario_atencion' => $horario ? ['hora_inicio' => substr($horario->hora_inicio,0,5), 'hora_fin' => substr($horario->hora_fin,0,5)] : null,
+            'horario_atencion' => $horarios->first(), // primer bloque; se conserva por compatibilidad
+            'horarios_atencion' => $horarios,
             'bloques_ocupados' => $bloques->map(fn($b) => ['hora_inicio' => substr($b->hora_inicio,0,5), 'hora_fin' => substr($b->hora_fin,0,5)])->values(),
         ]);
     }
@@ -115,6 +122,9 @@ class CitaController extends Controller
             'hora_fin' => ['required', 'date_format:H:i', 'after:hora_inicio'],
         ]);
         $this->authorizeCita($request, $cita);
+        if (in_array($cita->estado, [EstadoCita::CANCELADA, EstadoCita::COMPLETADA], true)) {
+            return $this->fail('No se puede reprogramar una cita cancelada o completada.', [], 422);
+        }
 
         DB::transaction(function () use ($cita, $data) {
             $this->assertDisponibilidad($cita->tutor_id, $data['fecha'], $data['hora_inicio'], $data['hora_fin'], $cita->id);
@@ -134,13 +144,22 @@ class CitaController extends Controller
     {
         $data = $request->validate(['motivo_cancelacion' => ['required', 'string', 'max:300']]);
         $this->authorizeCita($request, $cita);
-        $cita->update([
-            'estado' => EstadoCita::CANCELADA,
-            'motivo_cancelacion' => $data['motivo_cancelacion'],
-            'cancelado_por_user_id' => $request->user()->id,
-        ]);
+
+        $cancelada = DB::transaction(function () use ($request, $cita, $data) {
+            // Se relee con bloqueo por si una sesión la está completando a la vez.
+            $cita = Cita::whereKey($cita->id)->lockForUpdate()->firstOrFail();
+            if (in_array($cita->estado, [EstadoCita::CANCELADA, EstadoCita::COMPLETADA], true)) return null;
+            $cita->update([
+                'estado' => EstadoCita::CANCELADA,
+                'motivo_cancelacion' => $data['motivo_cancelacion'],
+                'cancelado_por_user_id' => $request->user()->id,
+            ]);
+            return $cita;
+        });
+        if (! $cancelada) return $this->fail('No se puede cancelar una cita cancelada o completada.', [], 422);
+
         $this->audit->log($request->user()->id, 'cita.cancelada', 'citas', $cita->id, [], $request);
-        return $this->ok(['cita_id' => $cita->id, 'estado' => $cita->estado->value], 'Cita cancelada.');
+        return $this->ok(['cita_id' => $cancelada->id, 'estado' => $cancelada->estado->value], 'Cita cancelada.');
     }
 
     private function resolveEstudianteId(Request $request): ?int
@@ -162,18 +181,23 @@ class CitaController extends Controller
         abort(403, 'No autorizado.');
     }
 
-    private function assertDisponibilidad(int $tutorId, string $fecha, string $inicio, string $fin, ?int $ignoreId = null): void
+    private function horariosDelDia(int $tutorId, string $fecha): Collection
     {
         $dow = (int) date('N', strtotime($fecha));
-        $horario = HorarioTutor::where('tutor_id', $tutorId)->where('dia_semana', $dow)->where('activo', true)->first();
-        if (! $horario) throw ValidationException::withMessages(['fecha' => ['El tutor no atiende ese día.']]);
-        if ($inicio < substr($horario->hora_inicio,0,5) || $fin > substr($horario->hora_fin,0,5)) {
+        return HorarioTutor::where('tutor_id', $tutorId)->where('dia_semana', $dow)->where('activo', true)->orderBy('hora_inicio')->get();
+    }
+
+    private function assertDisponibilidad(int $tutorId, string $fecha, string $inicio, string $fin, ?int $ignoreId = null): void
+    {
+        $horarios = $this->horariosDelDia($tutorId, $fecha);
+        if ($horarios->isEmpty()) throw ValidationException::withMessages(['fecha' => ['El tutor no atiende ese día.']]);
+        if (! $horarios->contains(fn($h) => $inicio >= substr($h->hora_inicio,0,5) && $fin <= substr($h->hora_fin,0,5))) {
             throw ValidationException::withMessages(['hora_inicio' => ['Fuera del horario de atención.']]);
         }
 
         $overlap = Cita::where('tutor_id', $tutorId)->whereDate('fecha', $fecha)
             ->when($ignoreId, fn($q) => $q->where('id', '!=', $ignoreId))
-            ->whereIn('estado', [EstadoCita::CONFIRMADA->value, EstadoCita::REPROGRAMADA->value])
+            ->whereIn('estado', self::ESTADOS_QUE_OCUPAN)
             ->where(function ($q) use ($inicio, $fin) {
                 $q->where('hora_inicio', '<', $fin)->where('hora_fin', '>', $inicio);
             })->exists();
