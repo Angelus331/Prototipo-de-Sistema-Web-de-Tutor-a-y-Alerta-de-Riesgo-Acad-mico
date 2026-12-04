@@ -479,6 +479,12 @@ Regla: el frontend **no envía** `tipo_atencion` ni `es_confidencial`; el backen
 5. Mostrar tabla de rechazados con fila, código y error.
 6. Listar cargas anteriores con estado y fecha.
 
+**Regla de las cargas**
+
+- Cada CSV trae la lista completa de las escuelas que incluye.
+- Cada carga reemplaza la anterior de esa escuela y semestre: los reportes usan la carga `completada` más reciente de cada par. La pantalla de carga muestra este aviso.
+- Una fila que la base rechaza se informa en los rechazados y la carga termina. Un error general deja la carga como `fallida`, y los reportes la ignoran.
+
 **Validaciones de UI**
 
 - Semestre obligatorio.
@@ -628,6 +634,9 @@ Regla: el frontend **no envía** `tipo_atencion` ni `es_confidencial`; el backen
    - tasa de cobertura tutorial.
 4. Graficar `por_facultad` y `por_escuela` con Chart.js.
 5. Mostrar nota de que el conteo `bajo` viene de agregados de cargas (Opción B).
+6. Con el filtro «Todos», rotular los totales como «Evaluaciones»: un estudiante cuenta una vez por semestre.
+
+KPIs de evaluados y riesgo y gráficos salen de los resúmenes de las cargas vigentes (ver la regla de RF01).
 
 **Criterio de aceptación**
 

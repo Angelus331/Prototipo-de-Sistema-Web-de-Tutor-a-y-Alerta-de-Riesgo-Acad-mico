@@ -6,7 +6,7 @@
             <th scope="col">Bajo</th>
             <th scope="col">Medio</th>
             <th scope="col">Alto</th>
-            <th scope="col">Total</th>
+            <th scope="col" x-text="semestre ? 'Total' : 'Evaluaciones'">Total</th>
         </tr>
     </thead>
     <tbody>

@@ -7,6 +7,7 @@
         <x-card titulo="Nueva carga">
             <div class="alerta-aviso mb-4 space-y-1">
                 <p>Solo se crean cuentas para estudiantes en riesgo <strong>medio o alto</strong>.</p>
+                <p><strong>Cada carga reemplaza la anterior de esa escuela y semestre</strong> en los reportes: sube siempre la lista completa de cada escuela incluida.</p>
                 <p>Usa únicamente datos ficticios: no subas CSV reales de la institución.</p>
             </div>
 

@@ -22,8 +22,9 @@
 
     <template x-if="!cargando && !error && kpis">
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <x-stat-card titulo="Total evaluados" valor="$formato.numero(kpis.total_evaluados)" />
-            <x-stat-card titulo="En riesgo medio o alto" valor="$formato.numero(kpis.total_en_riesgo)" />
+            {{-- Con «Todos», un estudiante cuenta una vez por cada semestre. --}}
+            <x-stat-card titulo="Total evaluados" titulo-dinamico="semestre ? 'Total evaluados' : 'Evaluaciones'" valor="$formato.numero(kpis.total_evaluados)" />
+            <x-stat-card titulo="En riesgo medio o alto" titulo-dinamico="semestre ? 'En riesgo medio o alto' : 'Evaluaciones en riesgo'" valor="$formato.numero(kpis.total_en_riesgo)" />
             <x-stat-card titulo="Porcentaje de riesgo" valor="$formato.porcentaje(kpis.porcentaje_riesgo)" />
             <x-stat-card titulo="Citas atendidas" valor="$formato.numero(kpis.citas_atendidas)" />
             <x-stat-card titulo="Cobertura tutorial" valor="$formato.porcentaje(kpis.tasa_cobertura_tutorial)" />
@@ -54,7 +55,8 @@
         </x-card>
 
         <p class="text-sm text-slate-600">
-            Los gráficos y las tablas suman los resúmenes de las cargas. El riesgo bajo solo existe como conteo agregado, porque esos estudiantes no generan cuenta.
+            Indicadores, gráficos y tablas usan la carga completada más reciente de cada escuela y semestre. El riesgo bajo solo existe como conteo agregado, porque esos estudiantes no generan cuenta.
+            <span x-show="!semestre">Con «Todos» se suman los semestres: un estudiante cuenta una vez en cada uno.</span>
         </p>
     </div>
 </div>

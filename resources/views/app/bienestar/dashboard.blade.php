@@ -17,8 +17,8 @@
         <template x-if="!cargando && !error">
             <div class="space-y-6">
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <x-stat-card titulo="Total evaluados" valor="$formato.numero(kpis.total_evaluados)" />
-                    <x-stat-card titulo="En riesgo medio o alto" valor="$formato.numero(kpis.total_en_riesgo)" />
+                    <x-stat-card titulo="Evaluaciones" valor="$formato.numero(kpis.total_evaluados)" />
+                    <x-stat-card titulo="Evaluaciones en riesgo" valor="$formato.numero(kpis.total_en_riesgo)" />
                     <x-stat-card titulo="Cuentas creadas" valor="$formato.numero(cuentasCreadas)" />
                     <x-stat-card titulo="Cargas procesadas" valor="$formato.numero(cargasProcesadas)" />
                     <x-stat-card titulo="Cobertura tutorial" valor="$formato.porcentaje(kpis.tasa_cobertura_tutorial)" />

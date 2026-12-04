@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\EstadoCargaMasiva;
 use App\Http\Controllers\Controller;
 use App\Models\AsignacionTutoria;
 use App\Models\CargaMasiva;
@@ -9,6 +10,7 @@ use App\Models\Cita;
 use App\Models\EvaluacionRiesgo;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class ReporteController extends Controller
 {
@@ -18,51 +20,35 @@ class ReporteController extends Controller
     {
         $semestre = $request->string('semestre')->toString() ?: null;
 
-        $evalQuery = EvaluacionRiesgo::query();
-        if ($semestre) $evalQuery->where('semestre', $semestre);
-        $evals = $evalQuery->get();
-        $medioAlto = $evals->whereIn('nivel_riesgo.value', ['medio', 'alto']);
-        $enRiesgo = $medioAlto->count();
+        // KPIs y gráficos salen de las mismas filas, por eso coinciden.
+        $vigentes = $this->resumenesVigentes($semestre);
 
-        $cargas = CargaMasiva::query()->when($semestre, fn($q) => $q->where('semestre', $semestre))->get();
-        $bajoTotal = 0;
-        $escuelaAgg = [];
-        foreach ($cargas as $carga) {
-            foreach (($carga->resumen_escuelas_json ?? []) as $r) {
-                $key = $r['codigo_escuela'] ?? ($r['escuela'] ?? 'sin-escuela');
-                if (! isset($escuelaAgg[$key])) {
-                    $escuelaAgg[$key] = [
-                        'facultad' => $r['facultad'] ?? 'Sin facultad',
-                        'escuela' => $r['escuela'] ?? 'Sin escuela',
-                        'alto' => 0, 'medio' => 0, 'bajo' => 0,
-                    ];
-                }
-                $escuelaAgg[$key]['bajo'] += (int) ($r['bajo'] ?? 0);
-                $escuelaAgg[$key]['medio'] += (int) ($r['medio'] ?? 0);
-                $escuelaAgg[$key]['alto'] += (int) ($r['alto'] ?? 0);
-                $bajoTotal += (int) ($r['bajo'] ?? 0);
-            }
-        }
+        $porEscuela = $vigentes->groupBy('codigo')->map(fn ($filas) => [
+            'facultad' => $filas->last()['facultad'],
+            'escuela' => $filas->last()['escuela'],
+            'alto' => $filas->sum('alto'),
+            'medio' => $filas->sum('medio'),
+            'bajo' => $filas->sum('bajo'),
+        ])->values();
+        $porFacultad = $porEscuela->groupBy('facultad')->map(fn ($items, $facultad) => [
+            'facultad' => $facultad,
+            'alto' => $items->sum('alto'),
+            'medio' => $items->sum('medio'),
+            'bajo' => $items->sum('bajo'),
+        ])->values();
 
-        $totalEvaluados = $enRiesgo + $bajoTotal;
+        $enRiesgo = $porEscuela->sum('alto') + $porEscuela->sum('medio');
+        $totalEvaluados = $enRiesgo + $porEscuela->sum('bajo');
+
         $citasAtendidas = Cita::where('estado', 'completada')
             ->when($semestre, fn($q) => $q->whereHas('estudiante.evaluaciones', fn($e) => $e->where('semestre', $semestre)))
             ->count();
-        $estudiantesRiesgo = $medioAlto->pluck('estudiante_id')->unique();
+
+        $estudiantesRiesgo = $this->estudiantesEnRiesgo($vigentes);
         $conAsignacion = $estudiantesRiesgo->isEmpty() ? 0 : AsignacionTutoria::whereIn('estudiante_id', $estudiantesRiesgo)
             ->where('estado', 'activa')
             ->when($semestre, fn($q) => $q->where('semestre', $semestre))
             ->distinct('estudiante_id')->count('estudiante_id');
-
-        $porEscuela = collect($escuelaAgg)->values();
-        $porFacultad = collect($escuelaAgg)->groupBy('facultad')->map(function ($items, $facultad) {
-            return [
-                'facultad' => $facultad,
-                'alto' => $items->sum('alto'),
-                'medio' => $items->sum('medio'),
-                'bajo' => $items->sum('bajo'),
-            ];
-        })->values();
 
         return $this->ok([
             'kpis' => [
@@ -75,5 +61,48 @@ class ReporteController extends Controller
             'por_facultad' => $porFacultad,
             'por_escuela' => $porEscuela,
         ]);
+    }
+
+    /**
+     * Cada carga trae la lista completa de las escuelas que incluye: por cada
+     * semestre y escuela vale la carga completada más reciente.
+     */
+    private function resumenesVigentes(?string $semestre): Collection
+    {
+        $vigentes = [];
+        $cargas = CargaMasiva::where('estado', EstadoCargaMasiva::COMPLETADA)
+            ->when($semestre, fn($q) => $q->where('semestre', $semestre))
+            ->orderBy('id')
+            ->get();
+
+        foreach ($cargas as $carga) {
+            foreach (($carga->resumen_escuelas_json ?? []) as $r) {
+                $codigo = $r['codigo_escuela'] ?? ($r['escuela'] ?? 'sin-escuela');
+                $vigentes[$carga->semestre.'|'.$codigo] = [
+                    'carga_id' => $carga->id,
+                    'codigo' => $codigo,
+                    'facultad' => $r['facultad'] ?? 'Sin facultad',
+                    'escuela' => $r['escuela'] ?? 'Sin escuela',
+                    'alto' => (int) ($r['alto'] ?? 0),
+                    'medio' => (int) ($r['medio'] ?? 0),
+                    'bajo' => (int) ($r['bajo'] ?? 0),
+                ];
+            }
+        }
+
+        return collect($vigentes)->values();
+    }
+
+    // La asignación solo se puede cruzar con las evaluaciones de esas mismas cargas y escuelas.
+    private function estudiantesEnRiesgo(Collection $vigentes): Collection
+    {
+        $pares = $vigentes->mapWithKeys(fn ($r) => [$r['carga_id'].'|'.$r['codigo'] => true]);
+
+        return EvaluacionRiesgo::with('estudiante.escuela')
+            ->whereIn('carga_id', $vigentes->pluck('carga_id')->unique())
+            ->whereIn('nivel_riesgo', ['medio', 'alto'])
+            ->get()
+            ->filter(fn ($e) => $pares->has($e->carga_id.'|'.$e->estudiante?->escuela?->codigo_escuela))
+            ->pluck('estudiante_id')->unique()->values();
     }
 }
