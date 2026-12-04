@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\EstadoCuenta;
+use App\Enums\RolUsuario;
+use App\Enums\TipoEspecialista;
+use App\Models\User;
+use App\Notifications\OtpCodeNotification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CreaDatosTutoria;
+use Tests\TestCase;
+
+class AutenticacionTest extends TestCase
+{
+    use CreaDatosTutoria, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Notification::fake();
+    }
+
+    private function iniciarSesion(User $user, string $password = 'password')
+    {
+        return $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => $password]);
+    }
+
+    private function prepararOtp(User $user): array
+    {
+        $user->forceFill(['otp_codigo_hash' => Hash::make('123456'), 'otp_expira_en' => now()->addMinutes(10)])->save();
+        Cache::put('otp:temporal', $user->id, now()->addMinutes(10));
+
+        return ['token_temporal' => 'temporal', 'codigo_otp' => '123456'];
+    }
+
+    public function test_el_login_informa_que_la_cuenta_esta_pendiente(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE, [
+            'password' => null,
+            'estado_cuenta' => EstadoCuenta::PENDIENTE_ACTIVACION,
+        ]);
+
+        $this->iniciarSesion($user, 'cualquiera')
+            ->assertForbidden()
+            ->assertJsonPath('mensaje', 'Cuenta pendiente de activación.')
+            ->assertJsonPath('data.estado_cuenta', 'pendiente_activacion');
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_una_cuenta_pendiente_dada_de_baja_no_se_informa_como_pendiente(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE, [
+            'password' => null,
+            'estado_cuenta' => EstadoCuenta::PENDIENTE_ACTIVACION,
+            'activo' => false,
+        ]);
+
+        $this->iniciarSesion($user)->assertUnprocessable()->assertJsonMissingPath('data.estado_cuenta');
+    }
+
+    public function test_credenciales_invalidas_no_marcan_cuenta_pendiente(): void
+    {
+        $this->iniciarSesion($this->usuario(RolUsuario::ESTUDIANTE), 'incorrecta')
+            ->assertUnprocessable()
+            ->assertJsonPath('errores.email.0', 'Credenciales inválidas.');
+    }
+
+    public function test_una_cuenta_inactiva_o_bloqueada_no_puede_iniciar_sesion(): void
+    {
+        foreach ([EstadoCuenta::INACTIVA, EstadoCuenta::BLOQUEADA] as $estado) {
+            $user = $this->usuario(RolUsuario::ESTUDIANTE, ['estado_cuenta' => $estado, 'activo' => true]);
+
+            $this->iniciarSesion($user)->assertForbidden()->assertJsonPath('mensaje', 'Cuenta no activa.');
+        }
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_una_cuenta_activa_recibe_el_otp(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE);
+
+        $this->iniciarSesion($user)->assertOk()->assertJsonPath('data.requiere_mfa', true);
+
+        Notification::assertSentTo($user, OtpCodeNotification::class);
+    }
+
+    public function test_no_se_verifica_el_otp_si_la_cuenta_se_inactivo(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE, ['estado_cuenta' => EstadoCuenta::INACTIVA]);
+
+        $this->postJson('/api/auth/verificar-otp', $this->prepararOtp($user))->assertForbidden();
+
+        $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_verificar_otp_y_me_devuelven_el_tipo_de_especialista(): void
+    {
+        $user = $this->tutor(TipoEspecialista::PSICOLOGO)->user;
+
+        $this->postJson('/api/auth/verificar-otp', $this->prepararOtp($user))
+            ->assertOk()
+            ->assertJsonPath('data.usuario.tipo_especialista', 'psicologo');
+
+        Sanctum::actingAs($user);
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.tipo_especialista', 'psicologo');
+    }
+
+    public function test_el_tipo_de_especialista_es_nulo_si_no_es_tutor(): void
+    {
+        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
+
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.tipo_especialista', null);
+    }
+}
