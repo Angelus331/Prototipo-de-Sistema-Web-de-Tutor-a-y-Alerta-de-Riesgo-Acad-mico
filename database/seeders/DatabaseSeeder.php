@@ -7,6 +7,7 @@ use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
 use App\Models\EscuelaProfesional;
 use App\Models\Estudiante;
+use App\Models\HorarioTutor;
 use App\Models\Tutor;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -38,7 +39,7 @@ class DatabaseSeeder extends Seeder
             'estado_cuenta' => EstadoCuenta::ACTIVA,
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
-        Tutor::updateOrCreate(['user_id' => $tutorUser->id], [
+        $tutor = Tutor::updateOrCreate(['user_id' => $tutorUser->id], [
             'escuela_id' => $escuela->id, 'tipo_especialista' => TipoEspecialista::ACADEMICO, 'capacidad_maxima' => 15, 'activo' => true
         ]);
 
@@ -50,9 +51,12 @@ class DatabaseSeeder extends Seeder
             'estado_cuenta' => EstadoCuenta::ACTIVA,
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
-        Tutor::updateOrCreate(['user_id' => $psicoUser->id], [
+        $psicologo = Tutor::updateOrCreate(['user_id' => $psicoUser->id], [
             'escuela_id' => null, 'tipo_especialista' => TipoEspecialista::PSICOLOGO, 'capacidad_maxima' => 20, 'activo' => true
         ]);
+
+        $this->horarios($tutor);
+        $this->horarios($psicologo);
 
         $estUser = User::updateOrCreate(['email' => '202089@unap.edu.pe'], [
             'codigo_institucional' => '202089',
@@ -74,5 +78,18 @@ class DatabaseSeeder extends Seeder
             'estado_cuenta' => EstadoCuenta::ACTIVA,
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
+    }
+
+    // Lunes a sábado, en turno de mañana y de tarde, para poder agendar sin pasos previos.
+    private function horarios(Tutor $tutor): void
+    {
+        foreach (range(1, 6) as $dia) {
+            foreach ([['08:00', '13:00'], ['14:00', '20:00']] as [$inicio, $fin]) {
+                HorarioTutor::updateOrCreate(
+                    ['tutor_id' => $tutor->id, 'dia_semana' => $dia, 'hora_inicio' => $inicio],
+                    ['hora_fin' => $fin, 'activo' => true]
+                );
+            }
+        }
     }
 }
