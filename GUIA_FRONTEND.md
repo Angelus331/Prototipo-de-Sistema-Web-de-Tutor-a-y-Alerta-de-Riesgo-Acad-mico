@@ -409,7 +409,8 @@ Base: `{{APP_URL}}/api`
 
 | Método | Endpoint | Roles | Uso |
 |---|---|---|---|
-| GET | `/tutores` | Bienestar, Estudiante | Listar tutores/psicólogos y disponibilidad |
+| GET | `/tutores` | Bienestar, Estudiante | Listar tutores/psicólogos, cupo y horarios (`estado_cuenta` solo para Bienestar) |
+| GET | `/escuelas` | Bienestar | Catálogo de escuelas |
 | POST | `/admin/tutores` | Bienestar | Crear tutor/psicólogo y horarios; envía activación |
 | GET | `/asignaciones` | Bienestar, Tutor | Listar asignaciones activas |
 | POST | `/asignaciones/{asignacion}/reasignar` | Bienestar | Reasignar tutor |
@@ -786,6 +787,14 @@ Cada incremento se cierra solo cuando su “Definition of Done” y el checklist
 ### Incremento 1 — Tutores, asignaciones y citas
 
 **Objetivo:** cerrar el flujo operativo de Bienestar y el agendamiento.
+
+**Estado:** implementado y recorrido en navegador con Mailpit (SMTP 1025).
+
+- `/bienestar/citas`, `/estudiante/citas` y `/tutor/citas` comparten la vista `app/citas.blade.php` y el componente `pages/citas.js`.
+- El tipo de cita se deriva del tutor; el backend lo valida.
+- La disponibilidad usa la lista `horarios_atencion`.
+- Bienestar agenda a estudiantes con asignación activa (no existe un listado general).
+- Los textos de correo y de validación están en `lang/`. La zona horaria es `America/Lima`.
 
 #### 1.1 Gestión de tutores
 
@@ -1319,11 +1328,8 @@ Si se usa `MAIL_MAILER=log`, revisar `storage/logs/laravel.log`.
 
 Estas no bloquean el arranque, pero conviene resolverlas:
 
-1. **Catálogo de escuelas**
-   - No existe `GET /api/escuelas`.
-   - Afecta selects de escuela en creación de tutores y filtros.
-   - Opción temporal: usar datos semilla conocidos (ej. `SIS`).
-   - Recomendado: agregar `GET /api/escuelas` al backend.
+1. **Catálogo de escuelas** (resuelto)
+   - `GET /api/escuelas` (Bienestar) alimenta la creación de tutores y los filtros.
 
 2. **Listado de estudiantes para Bienestar**
    - No existe `GET /api/estudiantes`.

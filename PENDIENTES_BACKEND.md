@@ -18,7 +18,21 @@ Estado: **implementada**, con pruebas en `tests/Feature`.
 - [x] No permitir cancelar citas completadas o ya canceladas (`CitaController::cancelar`).
 - [x] Reasignar solo asignaciones activas (`TutorController::reasignar`).
 
+## Incremento 1
+
+- [x] `GET /api/escuelas` (solo Bienestar).
+- [x] `GET /api/tutores` devuelve horarios; `estado_cuenta` solo a Bienestar.
+- [x] `POST /admin/tutores` rechaza horarios invertidos o cruzados.
+- [x] `POST /citas` exige tipo de cita acorde al tutor y tutor activo.
+- [x] Un estudiante no puede tener citas cruzadas, ni con tutores distintos (crear y reprogramar).
+- [x] Zona horaria `America/Lima`.
+- [x] Correos y mensajes de validación en español (`lang/`).
+
 ## Otros hallazgos, todavía sin decidir
+
+- No existe `GET /estudiantes`: Bienestar solo puede agendar a estudiantes con asignación activa.
+- Dos solicitudes simultáneas de estudiantes distintos podrían ocupar el mismo bloque de un tutor (el cruce del tutor no usa bloqueo).
+- `PATCH /citas/{cita}/reprogramar` no comprueba que el tutor siga activo.
 
 - `POST /simulador/calcular` falla si una unidad omite la clave `nota` (por lectura del código; el frontend siempre la envía).
 - Guardar una simulación con `nota_minima_restante` de 100 o más excede la columna `decimal(4,2)` (por lectura del código; afecta al Incremento 2).

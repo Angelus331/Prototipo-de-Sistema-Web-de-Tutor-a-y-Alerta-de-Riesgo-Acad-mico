@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Enums\EstadoCita;
 use App\Enums\RolUsuario;
 use App\Enums\TipoCita;
+use App\Enums\TipoEspecialista;
 use App\Http\Controllers\Controller;
 use App\Models\Cita;
+use App\Models\Estudiante;
 use App\Models\HorarioTutor;
 use App\Models\Tutor;
 use App\Services\AuditService;
@@ -96,8 +98,11 @@ class CitaController extends Controller
         $estudianteId = $this->resolveEstudianteId($request);
         if (! $estudianteId) return $this->fail('No se pudo determinar el estudiante.', [], 422);
 
+        $this->assertTutorAtiende((int) $data['tutor_id'], $data['tipo_cita']);
+
         $cita = DB::transaction(function () use ($data, $estudianteId) {
             $this->assertDisponibilidad($data['tutor_id'], $data['fecha'], $data['hora_inicio'], $data['hora_fin']);
+            $this->assertEstudianteLibre($estudianteId, $data['fecha'], $data['hora_inicio'], $data['hora_fin']);
             return Cita::create([
                 'estudiante_id' => $estudianteId,
                 'tutor_id' => $data['tutor_id'],
@@ -128,6 +133,7 @@ class CitaController extends Controller
 
         DB::transaction(function () use ($cita, $data) {
             $this->assertDisponibilidad($cita->tutor_id, $data['fecha'], $data['hora_inicio'], $data['hora_fin'], $cita->id);
+            $this->assertEstudianteLibre($cita->estudiante_id, $data['fecha'], $data['hora_inicio'], $data['hora_fin'], $cita->id);
             $cita->update([
                 'fecha' => $data['fecha'],
                 'hora_inicio' => $data['hora_inicio'],
@@ -195,12 +201,37 @@ class CitaController extends Controller
             throw ValidationException::withMessages(['hora_inicio' => ['Fuera del horario de atención.']]);
         }
 
-        $overlap = Cita::where('tutor_id', $tutorId)->whereDate('fecha', $fecha)
+        if ($this->hayCruce('tutor_id', $tutorId, $fecha, $inicio, $fin, $ignoreId)) {
+            throw ValidationException::withMessages(['hora_inicio' => ['Existe cruce con otra cita.']]);
+        }
+    }
+
+    private function assertEstudianteLibre(int $estudianteId, string $fecha, string $inicio, string $fin, ?int $ignoreId = null): void
+    {
+        // El bloqueo evita que dos solicitudes simultáneas crucen al estudiante con tutores distintos.
+        Estudiante::whereKey($estudianteId)->lockForUpdate()->first();
+        if ($this->hayCruce('estudiante_id', $estudianteId, $fecha, $inicio, $fin, $ignoreId)) {
+            throw ValidationException::withMessages(['hora_inicio' => ['El estudiante ya tiene otra cita en ese horario.']]);
+        }
+    }
+
+    private function assertTutorAtiende(int $tutorId, string $tipoCita): void
+    {
+        $tutor = Tutor::findOrFail($tutorId);
+        if (! $tutor->activo) throw ValidationException::withMessages(['tutor_id' => ['El tutor está inactivo.']]);
+
+        $esperado = $tutor->tipo_especialista === TipoEspecialista::PSICOLOGO ? TipoCita::PSICOLOGICA : TipoCita::ACADEMICA;
+        if ($tipoCita !== $esperado->value) {
+            throw ValidationException::withMessages(['tipo_cita' => ['El tipo de cita no corresponde a este tutor.']]);
+        }
+    }
+
+    private function hayCruce(string $columna, int $id, string $fecha, string $inicio, string $fin, ?int $ignoreId): bool
+    {
+        return Cita::where($columna, $id)->whereDate('fecha', $fecha)
             ->when($ignoreId, fn($q) => $q->where('id', '!=', $ignoreId))
             ->whereIn('estado', self::ESTADOS_QUE_OCUPAN)
-            ->where(function ($q) use ($inicio, $fin) {
-                $q->where('hora_inicio', '<', $fin)->where('hora_fin', '>', $inicio);
-            })->exists();
-        if ($overlap) throw ValidationException::withMessages(['hora_inicio' => ['Existe cruce con otra cita.']]);
+            ->where('hora_inicio', '<', $fin)->where('hora_fin', '>', $inicio)
+            ->exists();
     }
 }

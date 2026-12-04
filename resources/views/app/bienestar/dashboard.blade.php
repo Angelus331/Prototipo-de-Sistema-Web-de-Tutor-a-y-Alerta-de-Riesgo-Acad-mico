@@ -31,6 +31,9 @@
                 <x-card titulo="Accesos rápidos">
                     <div class="flex flex-wrap gap-3">
                         <a href="{{ route('bienestar.cargas') }}" class="boton-primario">Nueva carga</a>
+                        <a href="{{ route('bienestar.tutores') }}" class="boton-secundario">Tutores</a>
+                        <a href="{{ route('bienestar.asignaciones') }}" class="boton-secundario">Asignaciones</a>
+                        <a href="{{ route('bienestar.citas') }}" class="boton-secundario">Citas</a>
                         <a href="{{ route('bienestar.configuracion') }}" class="boton-secundario">Configuración</a>
                     </div>
                 </x-card>

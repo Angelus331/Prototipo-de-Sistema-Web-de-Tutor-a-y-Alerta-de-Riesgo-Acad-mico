@@ -13,6 +13,7 @@ use App\Models\EvaluacionRiesgo;
 use App\Models\SesionTutoria;
 use App\Models\Tutor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\CreaDatosTutoria;
 use Tests\TestCase;
@@ -110,6 +111,61 @@ class TutorTest extends TestCase
         }
 
         $this->assertSame(0, SesionTutoria::count());
+    }
+
+    private function crearTutor(array $horarios)
+    {
+        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
+
+        return $this->postJson('/api/admin/tutores', [
+            'nombres' => 'Ana', 'apellidos' => 'Ficticia', 'email' => 'ana.ficticia@unap.edu.pe',
+            'tipo_especialista' => 'psicologo', 'horarios' => $horarios,
+        ]);
+    }
+
+    private function bloque(string $inicio, string $fin, int $dia = 1): array
+    {
+        return ['dia_semana' => $dia, 'hora_inicio' => $inicio, 'hora_fin' => $fin];
+    }
+
+    public function test_no_se_crea_un_tutor_con_horarios_incoherentes(): void
+    {
+        Notification::fake();
+
+        $this->crearTutor([$this->bloque('10:00', '09:00'), $this->bloque('11:00', '11:00', 2)])
+            ->assertUnprocessable()
+            ->assertJsonStructure(['errores' => ['horarios.0.hora_fin', 'horarios.1.hora_fin']]);
+        $this->crearTutor([$this->bloque('08:00', '10:00'), $this->bloque('09:00', '11:00')])
+            ->assertUnprocessable()
+            ->assertJsonStructure(['errores' => ['horarios.1.hora_inicio']]);
+
+        $this->assertDatabaseMissing('users', ['email' => 'ana.ficticia@unap.edu.pe']);
+        Notification::assertNothingSent();
+    }
+
+    public function test_se_crea_un_tutor_con_bloques_contiguos_o_en_dias_distintos(): void
+    {
+        Notification::fake();
+
+        $this->crearTutor([$this->bloque('08:00', '10:00'), $this->bloque('10:00', '12:00'), $this->bloque('08:00', '10:00', 2)])
+            ->assertCreated();
+    }
+
+    public function test_el_listado_incluye_horarios_y_solo_bienestar_ve_el_estado_de_la_cuenta(): void
+    {
+        $tutor = $this->tutor();
+        $this->horario($tutor, $this->proximoLunes(), '14:00', '18:00');
+        $this->horario($tutor, $this->proximoLunes(), '08:00', '10:00');
+
+        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
+        $this->getJson('/api/tutores')->assertOk()
+            ->assertJsonPath('data.tutores.0.horarios.0', $this->bloque('08:00', '10:00'))
+            ->assertJsonPath('data.tutores.0.estado_cuenta', 'activa');
+
+        Sanctum::actingAs($this->estudiante()->user);
+        $this->getJson('/api/tutores')->assertOk()
+            ->assertJsonCount(2, 'data.tutores.0.horarios')
+            ->assertJsonMissingPath('data.tutores.0.estado_cuenta');
     }
 
     private function reasignar(AsignacionTutoria $asignacion, Tutor $nuevo)

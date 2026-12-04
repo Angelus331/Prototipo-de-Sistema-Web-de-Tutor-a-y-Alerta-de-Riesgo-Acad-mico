@@ -4,10 +4,13 @@
         'bienestar' => [
             ['Inicio', 'bienestar/dashboard'],
             ['Cargas de riesgo', 'bienestar/cargas'],
+            ['Tutores', 'bienestar/tutores'],
+            ['Asignaciones', 'bienestar/asignaciones'],
+            ['Citas', 'bienestar/citas'],
             ['Configuración', 'bienestar/configuracion'],
         ],
-        'estudiante' => [['Inicio', 'estudiante/dashboard']],
-        'tutor' => [['Inicio', 'tutor/dashboard']],
+        'estudiante' => [['Inicio', 'estudiante/dashboard'], ['Mis citas', 'estudiante/citas']],
+        'tutor' => [['Inicio', 'tutor/dashboard'], ['Mi agenda', 'tutor/citas']],
         'autoridad' => [['Inicio', 'autoridad/dashboard']],
     ];
 @endphp

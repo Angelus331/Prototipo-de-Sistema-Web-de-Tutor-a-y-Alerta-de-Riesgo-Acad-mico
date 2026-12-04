@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfiguracionController;
 use App\Http\Controllers\Api\CitaController;
+use App\Http\Controllers\Api\EscuelaController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\RiesgoController;
 use App\Http\Controllers\Api\SimuladorController;
@@ -29,6 +30,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/riesgo/cargas/{carga}', [RiesgoController::class, 'show']);
         Route::get('/admin/configuraciones', [ConfiguracionController::class, 'mostrar']);
         Route::put('/admin/configuraciones', [ConfiguracionController::class, 'actualizar']);
+        Route::get('/escuelas', [EscuelaController::class, 'index']);
         Route::post('/admin/tutores', [TutorController::class, 'store']);
         Route::post('/asignaciones/{asignacion}/reasignar', [TutorController::class, 'reasignar']);
     });

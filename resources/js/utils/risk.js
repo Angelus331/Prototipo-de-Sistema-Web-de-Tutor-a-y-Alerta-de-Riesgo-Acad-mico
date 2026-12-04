@@ -16,6 +16,12 @@ const ESTADOS = {
     completada: { texto: 'Completada', icono: '✓', clase: VERDE },
     fallida: { texto: 'Fallida', icono: '✕', clase: ROSA },
 
+    activa: { texto: 'Activa', icono: '✓', clase: VERDE },
+    pendiente_activacion: { texto: 'Pendiente de activación', icono: '…', clase: AMBAR },
+    inactiva: { texto: 'Inactiva', icono: '✕', clase: GRIS },
+    bloqueada: { texto: 'Bloqueada', icono: '✕', clase: ROSA },
+    reasignada: { texto: 'Reasignada', icono: '↻', clase: INDIGO },
+
     confirmada: { texto: 'Confirmada', icono: '●', clase: CELESTE },
     reprogramada: { texto: 'Reprogramada', icono: '↻', clase: INDIGO },
     cancelada: { texto: 'Cancelada', icono: '✕', clase: GRIS },

@@ -34,7 +34,8 @@ class TutorController extends Controller
             'escuela_id' => ['nullable', 'integer', 'exists:escuelas_profesionales,id'],
         ]);
 
-        $query = Tutor::with(['user', 'escuela'])
+        $esBienestar = $request->user()->rol === RolUsuario::BIENESTAR;
+        $query = Tutor::with(['user', 'escuela', 'horarios' => fn($q) => $q->where('activo', true)->orderBy('dia_semana')->orderBy('hora_inicio')])
             ->withCount(['asignaciones as carga_actual' => fn($q) => $q->where('estado', 'activa')])
             ->where('activo', true);
 
@@ -54,6 +55,13 @@ class TutorController extends Controller
             'capacidad_maxima' => $t->capacidad_maxima,
             'carga_actual' => $t->carga_actual,
             'disponible' => $t->carga_actual < $t->capacidad_maxima,
+            'horarios' => $t->horarios->map(fn($h) => [
+                'dia_semana' => (int) $h->dia_semana,
+                'hora_inicio' => substr($h->hora_inicio, 0, 5),
+                'hora_fin' => substr($h->hora_fin, 0, 5),
+            ])->values(),
+            // El estado de la cuenta es un dato administrativo: solo lo recibe Bienestar.
+            ...($esBienestar ? ['estado_cuenta' => $t->user->estado_cuenta?->value] : []),
         ])->values();
 
         return $this->ok(['tutores' => $tutores]);
@@ -81,6 +89,8 @@ class TutorController extends Controller
         if ($data['tipo_especialista'] === 'academico' && empty($data['escuela_id'])) {
             throw ValidationException::withMessages(['escuela_id' => ['El tutor académico requiere escuela.']]);
         }
+
+        $this->assertHorariosCoherentes($data['horarios'] ?? []);
 
         $plainToken = Str::random(64);
         $hours = (int) config('tutoria.activacion_expiracion_horas', 24);
@@ -124,6 +134,25 @@ class TutorController extends Controller
 
         $this->audit->log($request->user()->id, 'tutor.creado', 'tutores', $tutor->id, ['email' => $data['email']], $request);
         return $this->ok(['tutor_id' => $tutor->id, 'estado_cuenta' => 'pendiente_activacion'], 'Tutor creado. Activación enviada.', 201);
+    }
+
+    private function assertHorariosCoherentes(array $horarios): void
+    {
+        $errores = [];
+        $validos = [];
+        foreach ($horarios as $i => $h) {
+            if ($h['hora_fin'] <= $h['hora_inicio']) {
+                $errores["horarios.{$i}.hora_fin"] = ['La hora de fin debe ser posterior a la de inicio.'];
+                continue;
+            }
+            foreach ($validos as $otro) {
+                if ((int) $otro['dia_semana'] === (int) $h['dia_semana'] && $h['hora_inicio'] < $otro['hora_fin'] && $h['hora_fin'] > $otro['hora_inicio']) {
+                    $errores["horarios.{$i}.hora_inicio"] = ['El bloque se cruza con otro del mismo día.'];
+                }
+            }
+            $validos[] = $h;
+        }
+        if ($errores) throw ValidationException::withMessages($errores);
     }
 
     public function asignaciones(Request $request)

@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Enums\EstadoCita;
 use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
+use App\Models\Cita;
 use App\Models\Tutor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\CreaDatosTutoria;
 use Tests\TestCase;
@@ -106,6 +108,77 @@ class CitaTest extends TestCase
 
             $this->assertSame($estudiante->user_id, $cita->refresh()->cancelado_por_user_id);
         }
+    }
+
+    public function test_un_estudiante_no_puede_cruzar_citas_con_tutores_distintos(): void
+    {
+        $primero = $this->tutorConDosBloques();
+        $segundo = $this->tutorConDosBloques();
+        $estudiante = $this->estudiante();
+        Sanctum::actingAs($estudiante->user);
+
+        $this->agendar($primero, '08:00', '09:00')->assertCreated();
+        $this->agendar($segundo, '08:30', '09:30')
+            ->assertUnprocessable()
+            ->assertJsonPath('errores.hora_inicio.0', 'El estudiante ya tiene otra cita en ese horario.');
+        // Los bloques contiguos no se consideran cruce.
+        $this->agendar($segundo, '09:00', '09:30')->assertCreated();
+
+        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
+        $this->postJson('/api/citas', [
+            'estudiante_id' => $estudiante->id,
+            'tutor_id' => $this->tutorConDosBloques()->id,
+            'tipo_cita' => 'academica',
+            'fecha' => $this->proximoLunes(),
+            'hora_inicio' => '08:15',
+            'hora_fin' => '08:45',
+        ])->assertUnprocessable()->assertJsonStructure(['errores' => ['hora_inicio']]);
+
+        $this->assertSame(2, Cita::count());
+    }
+
+    public function test_no_se_reprograma_sobre_otra_cita_del_estudiante(): void
+    {
+        $primero = $this->tutorConDosBloques();
+        $segundo = $this->tutorConDosBloques();
+        $estudiante = $this->estudiante();
+        $this->cita($estudiante, $primero, ['hora_inicio' => '15:00', 'hora_fin' => '16:00']);
+        $cita = $this->cita($estudiante, $segundo);
+        Sanctum::actingAs($estudiante->user);
+        $reprogramar = fn (string $inicio, string $fin) => $this->patchJson("/api/citas/{$cita->id}/reprogramar", [
+            'fecha' => $this->proximoLunes(), 'hora_inicio' => $inicio, 'hora_fin' => $fin,
+        ]);
+
+        $reprogramar('15:30', '16:30')->assertUnprocessable()->assertJsonStructure(['errores' => ['hora_inicio']]);
+        // La propia cita no cuenta como cruce.
+        $reprogramar('09:15', '09:45')->assertOk();
+    }
+
+    public function test_el_tipo_de_cita_corresponde_al_tutor_y_el_tutor_esta_activo(): void
+    {
+        $academico = $this->tutorConDosBloques();
+        $psicologo = $this->tutor(TipoEspecialista::PSICOLOGO);
+        $this->horario($psicologo, $this->proximoLunes(), '08:00', '10:00');
+        Sanctum::actingAs($this->estudiante()->user);
+
+        $this->agendar($psicologo, '08:00', '08:30')->assertUnprocessable()->assertJsonStructure(['errores' => ['tipo_cita']]);
+        $academico->update(['activo' => false]);
+        $this->agendar($academico, '08:00', '08:30')->assertUnprocessable()->assertJsonStructure(['errores' => ['tutor_id']]);
+
+        $this->assertSame(0, Cita::count());
+    }
+
+    public function test_se_agenda_para_hoy_de_noche_en_hora_de_lima(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 20:00', 'America/Lima'));
+        $tutor = $this->tutor();
+        $this->horario($tutor, '2026-12-07', '20:00', '22:00');
+        Sanctum::actingAs($this->estudiante()->user);
+
+        $this->postJson('/api/citas', [
+            'tutor_id' => $tutor->id, 'tipo_cita' => 'academica', 'fecha' => '2026-12-07',
+            'hora_inicio' => '21:00', 'hora_fin' => '21:30',
+        ])->assertCreated();
     }
 
     private function tutorConDosBloques(): Tutor

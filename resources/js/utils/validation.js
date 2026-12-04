@@ -71,3 +71,113 @@ export function validarUmbrales(valores) {
 
     return errores;
 }
+
+export function validarTutor(tutor, dominio = '@unap.edu.pe') {
+    const errores = {};
+
+    if (estaVacio(tutor.nombres)) errores.nombres = ['Escribe los nombres.'];
+    if (estaVacio(tutor.apellidos)) errores.apellidos = ['Escribe los apellidos.'];
+    if (!String(tutor.email).trim().toLowerCase().endsWith(dominio)) errores.email = [`El correo debe ser ${dominio}.`];
+
+    if (tutor.tipo_especialista === 'academico' && estaVacio(tutor.escuela_id)) {
+        errores.escuela_id = ['El tutor académico requiere escuela.'];
+    }
+
+    if (fueraDeRango(tutor.capacidad_maxima, 1, 100) || !Number.isInteger(Number(tutor.capacidad_maxima))) {
+        errores.capacidad_maxima = ['Ingresa un número entero entre 1 y 100.'];
+    }
+
+    tutor.horarios.forEach((bloque, i) => {
+        if (!bloque.hora_inicio) errores[`horarios.${i}.hora_inicio`] = ['Indica la hora de inicio.'];
+
+        if (!bloque.hora_fin) {
+            errores[`horarios.${i}.hora_fin`] = ['Indica la hora de fin.'];
+        } else if (bloque.hora_inicio && bloque.hora_fin <= bloque.hora_inicio) {
+            errores[`horarios.${i}.hora_fin`] = ['La hora de fin debe ser posterior a la de inicio.'];
+        }
+
+        const cruza = tutor.horarios.slice(0, i).some(
+            (otro) => Number(otro.dia_semana) === Number(bloque.dia_semana) && seCruzan(bloque, otro),
+        );
+
+        if (cruza) errores[`horarios.${i}.hora_inicio`] = ['El bloque se cruza con otro del mismo día.'];
+    });
+
+    return errores;
+}
+
+export function validarReasignacion(datos) {
+    const errores = {};
+
+    if (estaVacio(datos.nuevo_tutor_id)) errores.nuevo_tutor_id = ['Elige el nuevo tutor.'];
+
+    if (estaVacio(datos.motivo_reasignacion)) {
+        errores.motivo_reasignacion = ['Escribe el motivo.'];
+    } else if (datos.motivo_reasignacion.length > 255) {
+        errores.motivo_reasignacion = ['El motivo admite como máximo 255 caracteres.'];
+    }
+
+    return errores;
+}
+
+// Las horas se comparan como texto "HH:MM". Los bloques contiguos no se cruzan.
+export function seCruzan(a, b) {
+    return a.hora_inicio < b.hora_fin && a.hora_fin > b.hora_inicio;
+}
+
+export function tramosLibres(horarios, ocupados) {
+    const ordenados = [...ocupados].sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
+
+    return horarios.flatMap((horario) => {
+        const libres = [];
+        let desde = horario.hora_inicio;
+
+        ordenados.filter((bloque) => seCruzan(horario, bloque)).forEach((bloque) => {
+            if (bloque.hora_inicio > desde) libres.push({ hora_inicio: desde, hora_fin: bloque.hora_inicio });
+            if (bloque.hora_fin > desde) desde = bloque.hora_fin;
+        });
+
+        if (desde < horario.hora_fin) libres.push({ hora_inicio: desde, hora_fin: horario.hora_fin });
+
+        return libres;
+    });
+}
+
+/**
+ * `disponibilidad` es { horarios, ocupados } o null si no se pudo consultar;
+ * en ese caso el horario y los cruces los valida solo el backend.
+ */
+export function validarCita(cita, disponibilidad, { hoy, ahora }) {
+    const errores = {};
+
+    if (estaVacio(cita.fecha)) {
+        errores.fecha = ['Elige la fecha.'];
+    } else if (cita.fecha < hoy) {
+        errores.fecha = ['La fecha no puede ser anterior a hoy.'];
+    } else if (disponibilidad && !disponibilidad.horarios.length) {
+        errores.fecha = ['El tutor no atiende ese día.'];
+    }
+
+    if (!cita.hora_inicio) errores.hora_inicio = ['Indica la hora de inicio.'];
+    if (!cita.hora_fin) errores.hora_fin = ['Indica la hora de fin.'];
+
+    if (errores.hora_inicio || errores.hora_fin) return errores;
+
+    if (cita.hora_fin <= cita.hora_inicio) {
+        errores.hora_fin = ['La hora de fin debe ser posterior a la de inicio.'];
+    } else if (cita.fecha === hoy && cita.hora_inicio <= ahora) {
+        errores.hora_inicio = ['Esa hora ya pasó.'];
+    } else if (disponibilidad?.horarios.length) {
+        const dentro = disponibilidad.horarios.some(
+            (bloque) => cita.hora_inicio >= bloque.hora_inicio && cita.hora_fin <= bloque.hora_fin,
+        );
+
+        if (!dentro) {
+            errores.hora_inicio = ['El rango debe quedar dentro de un bloque de atención.'];
+        } else if (disponibilidad.ocupados.some((bloque) => seCruzan(cita, bloque))) {
+            errores.hora_inicio = ['Existe cruce con otra cita.'];
+        }
+    }
+
+    return errores;
+}
