@@ -844,6 +844,14 @@ Cada incremento se cierra solo cuando su “Definition of Done” y el checklist
 
 **Objetivo:** completar la experiencia de seguimiento y analítica.
 
+**Estado:** implementado y recorrido en navegador con datos ficticios en una base SQLite temporal (con tokens generados, sin repetir login/OTP ni usar Mailpit).
+
+- El detalle del estudiante se arma con `GET /tutor/estudiantes`; los filtros del tutor se aplican en el cliente.
+- `/tutor/sesiones` admite `?estudiante=&cita=`; la agenda del tutor enlaza a ella.
+- El simulador público y el del estudiante comparten `partials/simulador.blade.php` y `pages/simulador.js`.
+- `/autoridad/dashboard` y `/bienestar/reportes` comparten `app/partials/reportes.blade.php`; Chart.js se carga solo al dibujar.
+- El filtro de semestre ofrece los periodos del año actual y los dos anteriores.
+
 #### 2.1 Panel del tutor
 
 - `/tutor/dashboard` con KPIs.

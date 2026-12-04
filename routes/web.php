@@ -19,6 +19,13 @@ Route::view('/bienestar/citas', 'app.citas', ['rol' => 'bienestar'])->name('bien
 Route::view('/estudiante/citas', 'app.citas', ['rol' => 'estudiante'])->name('estudiante.citas');
 Route::view('/tutor/citas', 'app.citas', ['rol' => 'tutor'])->name('tutor.citas');
 
-Route::view('/estudiante/dashboard', 'app.proximamente', ['rol' => 'estudiante'])->name('estudiante.dashboard');
-Route::view('/tutor/dashboard', 'app.proximamente', ['rol' => 'tutor'])->name('tutor.dashboard');
-Route::view('/autoridad/dashboard', 'app.proximamente', ['rol' => 'autoridad'])->name('autoridad.dashboard');
+Route::view('/tutor/dashboard', 'app.tutor.dashboard')->name('tutor.dashboard');
+Route::view('/tutor/estudiantes', 'app.tutor.estudiantes')->name('tutor.estudiantes');
+Route::view('/tutor/estudiantes/{estudiante}', 'app.tutor.estudiante-detalle')->whereNumber('estudiante')->name('tutor.estudiantes.detalle');
+Route::view('/tutor/sesiones', 'app.tutor.sesiones')->name('tutor.sesiones');
+
+Route::view('/estudiante/dashboard', 'app.estudiante.dashboard')->name('estudiante.dashboard');
+Route::view('/estudiante/simulador', 'app.estudiante.simulador')->name('estudiante.simulador');
+
+Route::view('/autoridad/dashboard', 'app.autoridad.dashboard')->name('autoridad.dashboard');
+Route::view('/bienestar/reportes', 'app.bienestar.reportes')->name('bienestar.reportes');

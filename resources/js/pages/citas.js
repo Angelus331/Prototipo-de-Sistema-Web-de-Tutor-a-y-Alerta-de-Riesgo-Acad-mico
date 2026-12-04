@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { horaActual, hoy } from '../utils/format';
-import { estaVacio, tramosLibres, validarCita } from '../utils/validation';
+import { admiteSesion, estaVacio, tramosLibres, validarCita } from '../utils/validation';
 
 const citaNueva = () => ({
     estudiante_id: '',
@@ -85,6 +85,10 @@ export default (rol) => ({
 
     modificable(cita) {
         return MODIFICABLES.includes(cita.estado);
+    },
+
+    registrable(cita) {
+        return admiteSesion(cita, this.hoy);
     },
 
     async listar() {

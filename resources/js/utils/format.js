@@ -41,3 +41,8 @@ export function hoy(ahora = new Date()) {
 export function horaActual(ahora = new Date()) {
     return `${dosDigitos(ahora.getHours())}:${dosDigitos(ahora.getMinutes())}`;
 }
+
+// Semestres I y II del año actual y de los dos anteriores, del más reciente al más antiguo.
+export function semestresRecientes(ahora = new Date()) {
+    return [0, 1, 2].flatMap((atras) => ['II', 'I'].map((periodo) => `${ahora.getFullYear() - atras}-${periodo}`));
+}

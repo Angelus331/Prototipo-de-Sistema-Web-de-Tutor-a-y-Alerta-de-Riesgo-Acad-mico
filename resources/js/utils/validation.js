@@ -181,3 +181,33 @@ export function validarCita(cita, disponibilidad, { hoy, ahora }) {
 
     return errores;
 }
+
+const CITAS_ABIERTAS = ['confirmada', 'reprogramada'];
+
+// Una cita admite registrar su sesión si sigue abierta y su fecha ya llegó.
+export function admiteSesion(cita, hoy) {
+    return CITAS_ABIERTAS.includes(cita.estado) && cita.fecha <= hoy;
+}
+
+// Citas abiertas que todavía no terminan, de la más cercana a la más lejana.
+export function proximasCitas(citas, { hoy, ahora }) {
+    return citas
+        .filter((cita) => CITAS_ABIERTAS.includes(cita.estado) && (cita.fecha > hoy || (cita.fecha === hoy && cita.hora_fin > ahora)))
+        .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora_inicio.localeCompare(b.hora_inicio));
+}
+
+export function validarSesion(sesion, { hoy }) {
+    const errores = {};
+
+    if (estaVacio(sesion.estudiante_id)) errores.estudiante_id = ['Elige el estudiante.'];
+
+    if (estaVacio(sesion.fecha_sesion)) {
+        errores.fecha_sesion = ['Indica la fecha de la sesión.'];
+    } else if (sesion.fecha_sesion > hoy) {
+        errores.fecha_sesion = ['La fecha no puede ser posterior a hoy.'];
+    }
+
+    if (estaVacio(sesion.observaciones)) errores.observaciones = ['Escribe las observaciones.'];
+
+    return errores;
+}

@@ -7,10 +7,11 @@
             ['Tutores', 'bienestar/tutores'],
             ['Asignaciones', 'bienestar/asignaciones'],
             ['Citas', 'bienestar/citas'],
+            ['Reportes', 'bienestar/reportes'],
             ['Configuración', 'bienestar/configuracion'],
         ],
-        'estudiante' => [['Inicio', 'estudiante/dashboard'], ['Mis citas', 'estudiante/citas']],
-        'tutor' => [['Inicio', 'tutor/dashboard'], ['Mi agenda', 'tutor/citas']],
+        'estudiante' => [['Inicio', 'estudiante/dashboard'], ['Mis citas', 'estudiante/citas'], ['Simulador', 'estudiante/simulador']],
+        'tutor' => [['Inicio', 'tutor/dashboard'], ['Mis estudiantes', 'tutor/estudiantes'], ['Sesiones', 'tutor/sesiones'], ['Mi agenda', 'tutor/citas']],
         'autoridad' => [['Inicio', 'autoridad/dashboard']],
     ];
 @endphp

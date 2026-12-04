@@ -5,7 +5,7 @@ import { toastStore } from './stores/toast';
 import { estiloEstado } from './utils/risk';
 import { fecha, fechaHora, nombreDia, numero, porcentaje } from './utils/format';
 import shell from './pages/shell';
-import publicSimulador from './pages/public-simulador';
+import simulador from './pages/simulador';
 import authLogin from './pages/auth-login';
 import authActivacion from './pages/auth-activacion';
 import bienestarDashboard from './pages/bienestar-dashboard';
@@ -15,6 +15,11 @@ import bienestarConfiguracion from './pages/bienestar-configuracion';
 import bienestarTutores from './pages/bienestar-tutores';
 import bienestarAsignaciones from './pages/bienestar-asignaciones';
 import citas from './pages/citas';
+import tutorEstudiantes from './pages/tutor-estudiantes';
+import tutorEstudianteDetalle from './pages/tutor-estudiante-detalle';
+import tutorSesiones from './pages/tutor-sesiones';
+import estudianteDashboard from './pages/estudiante-dashboard';
+import reportes from './pages/reportes';
 
 window.Alpine = Alpine;
 
@@ -26,7 +31,7 @@ Alpine.magic('formato', () => ({ fecha, fechaHora, nombreDia, numero, porcentaje
 
 Object.entries({
     shell,
-    publicSimulador,
+    simulador,
     authLogin,
     authActivacion,
     bienestarDashboard,
@@ -36,6 +41,11 @@ Object.entries({
     bienestarTutores,
     bienestarAsignaciones,
     citas,
+    tutorEstudiantes,
+    tutorEstudianteDetalle,
+    tutorSesiones,
+    estudianteDashboard,
+    reportes,
 }).forEach(([nombre, componente]) => Alpine.data(nombre, componente));
 
 Alpine.start();

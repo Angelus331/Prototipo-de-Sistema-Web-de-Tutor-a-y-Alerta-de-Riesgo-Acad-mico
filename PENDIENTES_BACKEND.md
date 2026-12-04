@@ -28,14 +28,23 @@ Estado: **implementada**, con pruebas en `tests/Feature`.
 - [x] Zona horaria `America/Lima`.
 - [x] Correos y mensajes de validación en español (`lang/`).
 
+## Incremento 2
+
+- [x] Guardar una simulación con nota mínima fuera del rango de `decimal(4,2)` la almacena como `null` (`SimuladorController`).
+- [x] `GET /simulador/historial` conserva los valores en 0.
+
 ## Otros hallazgos, todavía sin decidir
+
+- En `GET /reportes/riesgo`, `total_en_riesgo` sale de las evaluaciones y los agregados por escuela salen de las cargas: pueden no coincidir.
+- Sin filtro de semestre, `total_en_riesgo` cuenta evaluaciones: un estudiante evaluado en varios semestres suma varias veces.
+- `GET /tutor/sesiones` no devuelve la cita asociada.
+- `GET /simulador/historial` no devuelve las unidades: no se puede reabrir un escenario.
 
 - No existe `GET /estudiantes`: Bienestar solo puede agendar a estudiantes con asignación activa.
 - Dos solicitudes simultáneas de estudiantes distintos podrían ocupar el mismo bloque de un tutor (el cruce del tutor no usa bloqueo).
 - `PATCH /citas/{cita}/reprogramar` no comprueba que el tutor siga activo.
 
 - `POST /simulador/calcular` falla si una unidad omite la clave `nota` (por lectura del código; el frontend siempre la envía).
-- Guardar una simulación con `nota_minima_restante` de 100 o más excede la columna `decimal(4,2)` (por lectura del código; afecta al Incremento 2).
 - `PUT /admin/configuraciones` no impide que el umbral crítico supere al de riesgo (hoy solo lo valida la interfaz).
 - La carga masiva no marca `fallida`: si se interrumpe, queda en `procesando`.
 - Los tokens ya emitidos siguen siendo válidos si la cuenta se inactiva después.

@@ -23,8 +23,8 @@ class SimuladorController extends Controller
             ->latest()->get()->map(fn($s) => [
                 'simulacion_id' => $s->id,
                 'nombre_curso' => $s->nombre_curso,
-                'promedio_proyectado' => $s->promedio_proyectado ? (float) $s->promedio_proyectado : null,
-                'nota_minima_restante' => $s->nota_minima_restante ? (float) $s->nota_minima_restante : null,
+                'promedio_proyectado' => $s->promedio_proyectado !== null ? (float) $s->promedio_proyectado : null,
+                'nota_minima_restante' => $s->nota_minima_restante !== null ? (float) $s->nota_minima_restante : null,
                 'estado_proyeccion' => $s->estado_proyeccion?->value ?? $s->estado_proyeccion,
                 'created_at' => $s->created_at,
             ]);
@@ -81,7 +81,8 @@ class SimuladorController extends Controller
                 'nombre_curso' => $data['nombre_curso'],
                 'unidades_json' => $unidades,
                 'promedio_proyectado' => $promedioActual,
-                'nota_minima_restante' => $notaMinimaRestante,
+                // La columna es decimal(4,2): una nota fuera de ese rango no se almacena.
+                'nota_minima_restante' => abs($notaMinimaRestante ?? 0) < 100 ? $notaMinimaRestante : null,
                 'estado_proyeccion' => $estado,
             ]);
             $guardado = true;

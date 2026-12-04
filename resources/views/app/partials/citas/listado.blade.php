@@ -38,7 +38,7 @@
                     <th scope="col">Tipo</th>
                     <th scope="col">Motivo</th>
                     <th scope="col">Estado</th>
-                    @if ($rol !== 'tutor') <th scope="col"><span class="sr-only">Acciones</span></th> @endif
+                    <th scope="col"><span class="sr-only">Acciones</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -60,6 +60,11 @@
                                     <button type="button" class="enlace" @click="abrirFormulario(cita)">Reprogramar</button>
                                     <button type="button" class="enlace" @click="pedirCancelacion(cita)">Cancelar</button>
                                 </div>
+                            </td>
+                        @else
+                            <td class="whitespace-nowrap">
+                                <a class="enlace" x-show="registrable(cita)"
+                                   :href="`/tutor/sesiones?estudiante=${cita.estudiante?.id}&cita=${cita.cita_id}`">Registrar sesión</a>
                             </td>
                         @endif
                     </tr>
