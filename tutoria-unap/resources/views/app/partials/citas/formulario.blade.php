@@ -94,6 +94,18 @@
                             </div>
                         @endforeach
                     </div>
+
+                    <div class="mt-4" x-show="disponibilidad?.horarios.length">
+                        <p class="text-slate-600">Turnos de 30 minutos (haz clic para elegir)</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <template x-for="turno in turnos" :key="turno.hora_inicio">
+                                <button type="button" :class="esTurnoElegido(turno) ? 'boton-primario' : 'boton-secundario'"
+                                        :aria-pressed="String(esTurnoElegido(turno))" @click="elegirTurno(turno)"
+                                        x-text="`${turno.hora_inicio}–${turno.hora_fin}`"></button>
+                            </template>
+                        </div>
+                        <p x-show="!turnos.length">No quedan turnos disponibles ese día.</p>
+                    </div>
                 </div>
 
                 <div x-show="pideMotivo">

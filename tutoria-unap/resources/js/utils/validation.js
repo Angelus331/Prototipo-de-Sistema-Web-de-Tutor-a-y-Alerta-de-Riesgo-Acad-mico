@@ -143,6 +143,29 @@ export function tramosLibres(horarios, ocupados) {
     });
 }
 
+const aMinutos = (hora) => {
+    const [horas, minutos] = hora.split(':').map(Number);
+
+    return horas * 60 + minutos;
+};
+
+const aHora = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+
+// Divide los tramos libres en turnos de 30 minutos. No ofrece los que ya pasaron.
+export function turnosDisponibles(libres, { fecha, hoy, ahora }, duracion = 30) {
+    const turnos = libres.flatMap((tramo) => {
+        const lista = [];
+
+        for (let desde = aMinutos(tramo.hora_inicio); desde + duracion <= aMinutos(tramo.hora_fin); desde += duracion) {
+            lista.push({ hora_inicio: aHora(desde), hora_fin: aHora(desde + duracion) });
+        }
+
+        return lista;
+    });
+
+    return turnos.filter((turno) => fecha > hoy || (fecha === hoy && turno.hora_inicio > ahora));
+}
+
 /**
  * `disponibilidad` es { horarios, ocupados } o null si no se pudo consultar;
  * en ese caso el horario y los cruces los valida solo el backend.

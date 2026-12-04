@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { horaActual, hoy } from '../utils/format';
-import { admiteSesion, estaVacio, tramosLibres, validarCita } from '../utils/validation';
+import { admiteSesion, estaVacio, tramosLibres, turnosDisponibles, validarCita } from '../utils/validation';
 
 const citaNueva = () => ({
     estudiante_id: '',
@@ -66,6 +66,21 @@ export default (rol) => ({
 
     get libres() {
         return this.disponibilidad ? tramosLibres(this.disponibilidad.horarios, this.disponibilidad.ocupados) : [];
+    },
+
+    get turnos() {
+        return turnosDisponibles(this.libres, { fecha: this.formulario.fecha, hoy: this.hoy, ahora: horaActual() });
+    },
+
+    esTurnoElegido(turno) {
+        return this.formulario.hora_inicio === turno.hora_inicio && this.formulario.hora_fin === turno.hora_fin;
+    },
+
+    elegirTurno(turno) {
+        this.formulario.hora_inicio = turno.hora_inicio;
+        this.formulario.hora_fin = turno.hora_fin;
+        this.errores = {};
+        this.error = '';
     },
 
     init() {
