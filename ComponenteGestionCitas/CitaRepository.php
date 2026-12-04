@@ -19,13 +19,13 @@ class SesionCitaRepository implements CitaRepository
     public function __construct()
     {
         $invalida = !isset($_SESSION['citas'])
-            || count(array_filter($_SESSION['citas'], fn($c) => !isset($c['tutor_id']) || !isset($c['estudiante_id']))) > 0;
+            || count(array_filter($_SESSION['citas'], fn($c) => !isset($c['tutor_id']) || !isset($c['estudiante_id']) || !isset($c['tipo']))) > 0;
 
         if ($invalida) {
             $_SESSION['citas'] = [[
                 'id' => 1, 'estudiante_id' => 1, 'estudiante' => 'David Mamani',
-                'tutor_id' => 1, 'tutor' => 'Dr. Carlos Pérez',
-                'fecha' => '2026-11-10', 'hora_inicio' => '09:00', 'hora_fin' => '10:00',
+                'tutor_id' => 1, 'tutor' => 'Dr. Carlos Pérez', 'tipo' => 'Académico',
+                'fecha' => '2026-11-19', 'hora_inicio' => '09:00', 'hora_fin' => '10:00',
                 'estado' => 'Confirmada',
             ]];
         }

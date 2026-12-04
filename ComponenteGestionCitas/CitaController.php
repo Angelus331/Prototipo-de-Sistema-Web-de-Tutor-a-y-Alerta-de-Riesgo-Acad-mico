@@ -2,8 +2,8 @@
 require_once __DIR__ . '/CitaService.php';
 
 /**
- * Controlador: recibe la petición, invoca la operación del servicio
- * y devuelve un resultado uniforme para la vista.
+ * Controlador: recibe la petición del estudiante en sesión, invoca la operación
+ * del servicio y devuelve un resultado uniforme para la vista.
  * Las reglas de negocio viven en CitaService.
  */
 class CitaController
@@ -24,12 +24,10 @@ class CitaController
 
         switch ($accion) {
             case 'cancelar':
-                return $this->service->cancelarCita($id)
-                    ? ['ok' => true, 'mensaje' => 'La cita ha sido cancelada correctamente.']
-                    : ['ok' => false, 'errores' => ['La cita no existe.']];
+                return $this->service->cancelarCita($this->estudianteId, $id);
 
             case 'reprogramar':
-                return $this->service->reprogramarCita($id, $post);
+                return $this->service->reprogramarCita($this->estudianteId, $id, $post);
 
             default:
                 return $this->service->agendarCita($this->estudianteId, $post);

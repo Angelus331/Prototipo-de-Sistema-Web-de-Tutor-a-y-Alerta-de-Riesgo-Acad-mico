@@ -19,8 +19,13 @@ class NotificacionService
         return true;
     }
 
-    public function ultimas(int $n = 5): array
+    /** Últimos correos enviados; si se indica $destinatario, solo los de esa persona. */
+    public function ultimas(int $n = 5, ?string $destinatario = null): array
     {
-        return array_slice(array_reverse($_SESSION['notificaciones'] ?? []), 0, $n);
+        $todas = array_reverse($_SESSION['notificaciones'] ?? []);
+        if ($destinatario !== null) {
+            $todas = array_filter($todas, fn($m) => $m['para'] === $destinatario);
+        }
+        return array_slice(array_values($todas), 0, $n);
     }
 }

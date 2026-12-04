@@ -1,4 +1,8 @@
 <?php
+session_start();
+require_once __DIR__ . '/ComponenteGestionCitas/RiesgoService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/menu.php';
+
 class GestorCargaMasiva {
     private $registros = [];
     private $errores = [];
@@ -25,7 +29,7 @@ class GestorCargaMasiva {
 
             // Validación de negocio
             if ($nota < 0 || $nota > 20) {
-                $this->errores[] = "Fila " . ($num_fila + 2) . ": El alumno <strong>$codigo</strong> tiene una nota inválida ($nota). Debe estar entre 0 y 20.";
+                $this->errores[] = "Fila " . ($num_fila + 2) . ": El alumno <strong>" . htmlspecialchars($codigo) . "</strong> tiene una nota inválida ($nota). Debe estar entre 0 y 20.";
                 continue;
             }
 
@@ -70,6 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!empty($contenido)) {
         
         $gestor->procesarCSV($contenido);
+        // Integración: deja los datos disponibles para Citas, Seguimiento y Reportes
+        (new RiesgoService())->registrar($gestor->getRegistros());
         
         foreach ($gestor->getRegistros() as $est) {
             $est['riesgo'] = $evaluador->calcularNivelRiesgo($est['nota'], $est['asistencia']);
@@ -98,6 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body class="py-4">
 
 <div class="container">
+    <?= menuSistema('carga') ?>
     <header class="mb-4 text-center">
         <h2 class="fw-bold text-primary"><i class="bi bi-mortarboard-fill me-2"></i>Sistema Web de Tutoría y Alerta Temprana</h2>
         <p class="text-secondary">RF01: Carga Masiva de Datos Académicos y Detección de Umbral Crítico</p>

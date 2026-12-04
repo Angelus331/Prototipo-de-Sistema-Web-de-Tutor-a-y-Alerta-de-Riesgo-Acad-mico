@@ -10,14 +10,40 @@ function escapar($texto): string
     return htmlspecialchars((string) $texto, ENT_QUOTES, 'UTF-8');
 }
 
-// Datos simulados: todos los estudiantes de esta lista estan asignados al tutor de prueba.
-// Los niveles de riesgo son ilustrativos; una futura integracion los consultara al RF01.
-$tutorActual = ['id' => 'TUT001', 'nombre' => 'Tutor academico (Name)'];
-$estudiantesAsignados = [
-    '2021089' => ['nombre' => 'alumno 1', 'riesgo' => 'Alto'],
-    '2021204' => ['nombre' => 'alumno 2', 'riesgo' => 'Medio'],
-    '2021305' => ['nombre' => 'alumno 3', 'riesgo' => 'Bajo'],
-];
+require_once __DIR__ . '/ComponenteGestionCitas/CitaService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/RiesgoService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/menu.php';
+
+// Integracion: tutores, estudiantes, citas y riesgo salen de sus componentes.
+// El prototipo no tiene inicio de sesion de tutor: se elige con ?tutor=ID.
+$tutorService = new TutorService();
+$estudianteService = new EstudianteService();
+$riesgoService = new RiesgoService();
+$citaService = new CitaService($tutorService, $estudianteService, new SesionCitaRepository(), new NotificacionService());
+
+$tutorId = (int) ($_GET['tutor'] ?? 1);
+if (!$tutorService->existeTutor($tutorId)) {
+    $tutorId = 1;
+}
+$tutorActual = ['id' => (string) $tutorId, 'nombre' => $tutorService->obtenerNombre($tutorId)];
+
+// Asignados al tutor, mas quienes tienen una cita no cancelada con el.
+$codigos = $tutorService->codigosAsignados($tutorId);
+foreach ($citaService->consultarCitasPorTutor($tutorId) as $cita) {
+    if ($cita['estado'] !== 'Cancelada') {
+        $codigos[] = $estudianteService->obtenerCodigo($cita['estudiante_id']);
+    }
+}
+$estudiantesAsignados = [];
+foreach (array_unique($codigos) as $codigo) {
+    $id = $estudianteService->buscarPorCodigo((string) $codigo);
+    if ($id !== null) {
+        $estudiantesAsignados[$codigo] = [
+            'nombre' => $estudianteService->obtenerNombre($id),
+            'riesgo' => $riesgoService->etiqueta($codigo),
+        ];
+    }
+}
 
 /** clase de registro de seguimiento de una sesion de tutoria. */
 class SesionTutoria
@@ -185,6 +211,7 @@ $formulario = [
     'fecha' => date('Y-m-d'),
     'observaciones' => '',
     'compromisos' => '',
+    'cita_id' => '',
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -195,14 +222,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($_SESSION['rf04_token'], (string) ($_POST['rf04_token'] ?? ''))) {
         $errores[] = 'La solicitud no es valida. Actualice la pagina y vuelva a intentarlo.';
     } else {
-        $resultado = $servicio->registrarSesion($tutorActual['id'], $formulario);
-        if ($resultado['correcto']) {
-            $_SESSION['rf04_exito'] = 'Seguimiento registrado correctamente en el historial.';
-            // Evita registrar dos veces si se actualiza el navegador.
-            header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
-            exit;
+        // Si la sesion corresponde a una cita, se valida antes de guardar.
+        $citaId = (int) $formulario['cita_id'];
+        if ($citaId > 0) {
+            $motivo = $citaService->motivoNoAtendible($tutorId, $citaId);
+            if ($motivo === null) {
+                foreach ($citaService->consultarCitasPorTutor($tutorId) as $cita) {
+                    if ($cita['id'] !== $citaId) {
+                        continue;
+                    }
+                    if ($estudianteService->obtenerCodigo($cita['estudiante_id']) !== $formulario['codigo_estudiante']) {
+                        $motivo = 'La cita elegida es de otro estudiante.';
+                    } elseif ($cita['fecha'] !== $formulario['fecha']) {
+                        $motivo = 'La fecha de la sesion debe ser la de la cita (' . $cita['fecha'] . ').';
+                    }
+                }
+            }
+            if ($motivo !== null) {
+                $errores[] = $motivo;
+            }
         }
-        $errores = $resultado['errores'];
+
+        if ($errores === []) {
+            $resultado = $servicio->registrarSesion($tutorActual['id'], $formulario);
+            if ($resultado['correcto']) {
+                $_SESSION['rf04_exito'] = 'Seguimiento registrado correctamente en el historial.';
+                if ($citaId > 0 && $citaService->marcarAtendida($tutorId, $citaId)['ok']) {
+                    $_SESSION['rf04_exito'] .= ' La cita #' . $citaId . ' quedo como Atendida.';
+                }
+                // Evita registrar dos veces si se actualiza el navegador.
+                header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?') . '?tutor=' . $tutorId);
+                exit;
+            }
+            $errores = $resultado['errores'];
+        }
     }
 }
 
@@ -212,6 +265,7 @@ if ($filtro !== '' && !isset($estudiantesAsignados[$filtro])) {
 }
 $historial = $servicio->consultarHistorial($tutorActual['id'], $filtro);
 $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
+$agenda = $citaService->consultarCitasPorTutor($tutorId);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -240,10 +294,19 @@ $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
     </header>
 
     <main class="container pb-5">
+        <?= menuSistema('seguimiento') ?>
 
         <div class="row g-3 mb-4">
             <div class="col-md-4"><div class="card tarjeta p-3 h-100">
-                <strong><?= escapar($tutorActual['nombre']) ?></strong>
+                <form method="get">
+                    <label class="small text-secondary" for="tutor">Tutor</label>
+                    <select class="form-select form-select-sm fw-bold" id="tutor" name="tutor" onchange="this.form.submit()">
+                        <?php foreach ($tutorService->listarTutores() as $id => $t): ?>
+                            <option value="<?= escapar($id) ?>" <?= $id === $tutorId ? 'selected' : '' ?>><?= escapar($t['nombre']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <noscript><button class="btn btn-sm btn-outline-primary mt-1">Cambiar</button></noscript>
+                </form>
             </div></div>
             <div class="col-md-4"><div class="card tarjeta p-3 h-100">
                 <small class="text-secondary">Estudiantes asignados</small>
@@ -286,6 +349,19 @@ $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
                             </select>
                         </div>
                         <div class="mb-3">
+                            <label class="form-label fw-semibold" for="cita_id">Cita atendida (opcional)</label>
+                            <select class="form-select" name="cita_id" id="cita_id">
+                                <option value="">-- Sesión sin cita previa --</option>
+                                <?php foreach ($agenda as $cita): ?>
+                                    <?php if ($citaService->motivoNoAtendible($tutorId, $cita['id']) === null): ?>
+                                        <option value="<?= escapar($cita['id']) ?>" <?= $formulario['cita_id'] === (string) $cita['id'] ? 'selected' : '' ?>>
+                                            <?= escapar('#' . $cita['id'] . ' - ' . $cita['estudiante'] . ' - ' . $cita['fecha'] . ' ' . $cita['hora_inicio']) ?>
+                                        </option>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label fw-semibold" for="fecha">Fecha de la sesión *</label>
                             <input class="form-control" type="date" id="fecha" name="fecha"
                                    max="<?= date('Y-m-d') ?>" value="<?= escapar($formulario['fecha']) ?>" required>
@@ -313,7 +389,7 @@ $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
                             <thead class="table-light"><tr><th>Código</th><th>Estudiante</th><th>Riesgo</th></tr></thead>
                             <tbody>
                                 <?php foreach ($estudiantesAsignados as $codigo => $estudiante): ?>
-                                    <?php $claseRiesgo = ['Alto' => 'etiqueta-alto', 'Medio' => 'etiqueta-medio', 'Bajo' => 'etiqueta-bajo'][$estudiante['riesgo']]; ?>
+                                    <?php $claseRiesgo = ['Alto' => 'etiqueta-alto', 'Medio' => 'etiqueta-medio', 'Bajo' => 'etiqueta-bajo'][$estudiante['riesgo']] ?? 'bg-light text-secondary'; ?>
                                     <tr>
                                         <td class="font-monospace"><?= escapar($codigo) ?></td>
                                         <td><?= escapar($estudiante['nombre']) ?></td>
@@ -328,9 +404,43 @@ $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
         </div>
 
         <section class="card tarjeta p-4 mt-4">
+            <h2 class="h5 fw-bold mb-3">Citas agendadas con este tutor</h2>
+            <?php if ($agenda === []): ?>
+                <div class="text-center text-secondary bg-light rounded p-3">No hay citas con este tutor.</div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr><th>#</th><th>Estudiante</th><th>Fecha</th><th>Hora</th><th>Estado</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($agenda as $cita): ?>
+                                <tr>
+                                    <td><?= escapar($cita['id']) ?></td>
+                                    <td><?= escapar($cita['estudiante']) ?></td>
+                                    <td class="text-nowrap"><?= escapar($cita['fecha']) ?></td>
+                                    <td class="text-nowrap"><?= escapar($cita['hora_inicio'] . ' - ' . $cita['hora_fin']) ?></td>
+                                    <td><?= escapar($cita['estado']) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+            <?php $avisos = (new NotificacionService())->ultimas(5, $tutorService->obtenerCorreo($tutorId)); ?>
+            <?php if ($avisos !== []): ?>
+                <h3 class="h6 fw-bold mt-3">Correos recibidos por el tutor (simulado)</h3>
+                <ul class="small mb-0">
+                    <?php foreach ($avisos as $aviso): ?>
+                        <li><?= escapar($aviso['fecha'] . ' — a ' . $aviso['para'] . ': ' . $aviso['mensaje']) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+
+        <section class="card tarjeta p-4 mt-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
                 <h2 class="h5 fw-bold mb-0">Historial de sesiones de tutoría</h2>
                 <form method="get" class="d-flex gap-2 align-items-center">
+                    <input type="hidden" name="tutor" value="<?= escapar($tutorId) ?>">
                     <label for="estudiante" class="small text-secondary text-nowrap">Filtrar:</label>
                     <select class="form-select form-select-sm" id="estudiante" name="estudiante">
                         <option value="">Todos los estudiantes</option>
@@ -360,7 +470,7 @@ $totalRegistros = count($servicio->consultarHistorial($tutorActual['id']));
                             <?php foreach ($historial as $registro): ?>
                                 <tr>
                                     <td class="text-nowrap"><?= escapar($registro['fecha']) ?></td>
-                                    <td><?= escapar($estudiantesAsignados[$registro['codigo_estudiante']]['nombre']) ?>
+                                    <td><?= escapar($estudiantesAsignados[$registro['codigo_estudiante']]['nombre'] ?? $registro['codigo_estudiante']) ?>
                                         <small class="d-block text-secondary"><?= escapar($registro['codigo_estudiante']) ?></small>
                                     </td>
                                     <td class="texto-registro"><?= escapar($registro['observaciones']) ?></td>

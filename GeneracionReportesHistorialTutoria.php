@@ -1,53 +1,29 @@
 <?php
+date_default_timezone_set('America/Lima');
 session_start();
+require_once __DIR__ . '/ComponenteGestionCitas/EstudianteService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/TutorService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/CitaRepository.php';
+require_once __DIR__ . '/ComponenteGestionCitas/RiesgoService.php';
+require_once __DIR__ . '/ComponenteGestionCitas/menu.php';
 
 /* ============================================================
    RF05: GENERACIÓN DE REPORTES E HISTORIAL DE TUTORÍA
    Componente: Gestión de Reportes e Historial de Tutoría
    ============================================================ */
 
-interface ProveedorRiesgoAcademico {
-    public function obtenerNivelRiesgo($codigo, $periodo);
-}
-
-class RiesgoAcademicoMock implements ProveedorRiesgoAcademico {
-    private $niveles = [
-        '2021015' => 'verde',
-        '2021089' => 'amarillo',
-        '2021102' => 'naranja',
-        '2021204' => 'amarillo',
-        '2021305' => 'verde',
-    ];
-
-    public function obtenerNivelRiesgo($codigo, $periodo) {
-        // En el sistema real este servicio lo proporciona el componente
-        // Gestión de Riesgo Académico (Monitoreo y Alerta Temprana).
-        return $this->niveles[$codigo] ?? null;
-    }
-}
-
 class GestorReportesTutoria {
     private $fichas = [];
     private $errores = [];
     private $proveedorRiesgo;
 
-    private $nombresEstudiantes = [
-        '2021015' => 'Ana Torres Quispe',
-        '2021089' => 'Luis Mamani Flores',
-        '2021102' => 'Rosa Condori Apaza',
-        '2021204' => 'Jorge Huanca Ramos',
-        '2021305' => 'María Chura Lima',
-    ];
+    // Se llenan desde los componentes de Estudiantes, Tutores y Citas.
+    private $nombresEstudiantes = [];
+    private $asignaciones = [];
 
-    private $asignaciones = [
-        '2021015' => ['Dr. Carlos Pérez'],
-        '2021089' => ['Dr. Carlos Pérez', 'Dra. María Gómez'],
-        '2021102' => ['Dra. María Gómez'],
-        '2021204' => ['Ing. Luis Quispe'],
-        '2021305' => ['Ing. Luis Quispe'],
-    ];
-
-    public function __construct(ProveedorRiesgoAcademico $proveedorRiesgo, $fichasIniciales = []) {
+    public function __construct(ProveedorRiesgoAcademico $proveedorRiesgo, $fichasIniciales = [], $nombresEstudiantes = [], $asignaciones = []) {
+        $this->nombresEstudiantes = $nombresEstudiantes;
+        $this->asignaciones = $asignaciones;
         $this->proveedorRiesgo = $proveedorRiesgo;
         $this->fichas = $fichasIniciales;
     }
@@ -175,8 +151,31 @@ if (!isset($_SESSION['fichas_tutoria'])) {
     ];
 }
 
-$proveedorRiesgo = new RiesgoAcademicoMock();
-$gestor = new GestorReportesTutoria($proveedorRiesgo, $_SESSION['fichas_tutoria']);
+// Estudiantes de Gestión de Estudiantes; asignaciones de Tutores más las citas no canceladas.
+$estudianteService = new EstudianteService();
+$tutorService = new TutorService();
+
+$catalogo = [];
+foreach ($estudianteService->listarEstudiantes() as $e) {
+    $catalogo[$e['codigo']] = $e['nombre'];
+}
+ksort($catalogo);
+
+$asignacionesTutor = [];
+foreach ($tutorService->listarTutores() as $id => $t) {
+    foreach ($tutorService->codigosAsignados($id) as $codigo) {
+        $asignacionesTutor[$codigo][] = $t['nombre'];
+    }
+}
+foreach ((new SesionCitaRepository())->todas() as $c) {
+    $codigo = $estudianteService->obtenerCodigo($c['estudiante_id']);
+    if ($c['estado'] !== 'Cancelada' && !in_array($c['tutor'], $asignacionesTutor[$codigo] ?? [], true)) {
+        $asignacionesTutor[$codigo][] = $c['tutor'];
+    }
+}
+
+$proveedorRiesgo = new RiesgoService();
+$gestor = new GestorReportesTutoria($proveedorRiesgo, $_SESSION['fichas_tutoria'], $catalogo, $asignacionesTutor);
 $nombresEstudiantes = $gestor->getNombresEstudiantes();
 $asignaciones = $gestor->getAsignaciones();
 
@@ -236,6 +235,7 @@ $clasesRiesgo = [
 <body class="py-4">
 
 <div class="container">
+    <?= menuSistema('reportes') ?>
     <header class="mb-4 text-center">
         <h2 class="fw-bold text-primary">
             <i class="bi bi-graph-up-arrow me-2"></i>Sistema Web de Tutoría y Alerta Temprana
@@ -316,7 +316,7 @@ $clasesRiesgo = [
                             <option value="">Todos los estudiantes</option>
                             <?php foreach ($nombresEstudiantes as $codigo => $nombre): ?>
                                 <option value="<?= htmlspecialchars($codigo) ?>"
-                                    <?= $filtroCodigo === $codigo ? 'selected' : '' ?>>
+                                    <?= $filtroCodigo === (string) $codigo ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($codigo . ' - ' . $nombre) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -409,7 +409,7 @@ $clasesRiesgo = [
                             <option value="">-- Seleccione un estudiante --</option>
                             <?php foreach ($nombresEstudiantes as $codigo => $nombre): ?>
                                 <option value="<?= htmlspecialchars($codigo) ?>"
-                                    <?= (($_POST['codigo'] ?? '') === $codigo) ? 'selected' : '' ?>>
+                                    <?= (($_POST['codigo'] ?? '') === (string) $codigo) ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($codigo . ' - ' . $nombre) ?>
                                 </option>
                             <?php endforeach; ?>
