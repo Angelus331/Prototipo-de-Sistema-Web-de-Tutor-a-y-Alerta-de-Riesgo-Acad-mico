@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AsignacionTutoria;
 use App\Models\CargaMasiva;
 use App\Models\Cita;
+use App\Models\EscuelaProfesional;
 use App\Models\EvaluacionRiesgo;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
@@ -69,6 +70,10 @@ class ReporteController extends Controller
      */
     private function resumenesVigentes(?string $semestre): Collection
     {
+        // El catálogo actual manda: si una facultad o escuela cambió de nombre,
+        // las métricas históricas también deben reflejar el nombre vigente.
+        $catalogo = EscuelaProfesional::get()->keyBy('codigo_escuela');
+
         $vigentes = [];
         $cargas = CargaMasiva::where('estado', EstadoCargaMasiva::COMPLETADA)
             ->when($semestre, fn($q) => $q->where('semestre', $semestre))
@@ -78,11 +83,13 @@ class ReporteController extends Controller
         foreach ($cargas as $carga) {
             foreach (($carga->resumen_escuelas_json ?? []) as $r) {
                 $codigo = $r['codigo_escuela'] ?? ($r['escuela'] ?? 'sin-escuela');
+                $escuela = $catalogo->get($codigo);
+
                 $vigentes[$carga->semestre.'|'.$codigo] = [
                     'carga_id' => $carga->id,
                     'codigo' => $codigo,
-                    'facultad' => $r['facultad'] ?? 'Sin facultad',
-                    'escuela' => $r['escuela'] ?? 'Sin escuela',
+                    'facultad' => $escuela?->facultad ?? $r['facultad'] ?? 'Sin facultad',
+                    'escuela' => $escuela?->nombre ?? $r['escuela'] ?? 'Sin escuela',
                     'alto' => (int) ($r['alto'] ?? 0),
                     'medio' => (int) ($r['medio'] ?? 0),
                     'bajo' => (int) ($r['bajo'] ?? 0),

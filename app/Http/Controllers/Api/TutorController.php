@@ -90,12 +90,18 @@ class TutorController extends Controller
             throw ValidationException::withMessages(['escuela_id' => ['El tutor académico requiere escuela.']]);
         }
 
-        $this->assertHorariosCoherentes($data['horarios'] ?? []);
+        // Si no se configura un horario, todo tutor nuevo recibe el horario
+        // institucional por defecto (lunes a viernes, mañana y tarde).
+        $horarios = $data['horarios'] ?? [];
+        if ($horarios === []) {
+            $horarios = $this->horariosPorDefecto();
+        }
+        $this->assertHorariosCoherentes($horarios);
 
         $plainToken = Str::random(64);
         $hours = (int) config('tutoria.activacion_expiracion_horas', 24);
 
-        $tutor = DB::transaction(function () use ($data, $plainToken, $hours) {
+        $tutor = DB::transaction(function () use ($data, $plainToken, $hours, $horarios) {
             $user = User::create([
                 'nombres' => $data['nombres'],
                 'apellidos' => $data['apellidos'],
@@ -117,7 +123,7 @@ class TutorController extends Controller
                 'activo' => true,
             ]);
 
-            foreach (($data['horarios'] ?? []) as $h) {
+            foreach ($horarios as $h) {
                 HorarioTutor::create([
                     'tutor_id' => $tutor->id,
                     'dia_semana' => $h['dia_semana'],
@@ -134,6 +140,23 @@ class TutorController extends Controller
 
         $this->audit->log($request->user()->id, 'tutor.creado', 'tutores', $tutor->id, ['email' => $data['email']], $request);
         return $this->ok(['tutor_id' => $tutor->id, 'estado_cuenta' => 'pendiente_activacion'], 'Tutor creado. Activación enviada.', 201);
+    }
+
+    private function horariosPorDefecto(): array
+    {
+        $horarios = [];
+
+        foreach (config('tutoria.horario_tutor_por_defecto.dias', [1, 2, 3, 4, 5]) as $dia) {
+            foreach (config('tutoria.horario_tutor_por_defecto.bloques', []) as $bloque) {
+                $horarios[] = [
+                    'dia_semana' => (int) $dia,
+                    'hora_inicio' => $bloque['hora_inicio'],
+                    'hora_fin' => $bloque['hora_fin'],
+                ];
+            }
+        }
+
+        return $horarios;
     }
 
     private function assertHorariosCoherentes(array $horarios): void

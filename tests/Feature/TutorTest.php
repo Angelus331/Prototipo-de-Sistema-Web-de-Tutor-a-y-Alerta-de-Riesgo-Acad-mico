@@ -128,6 +128,29 @@ class TutorTest extends TestCase
         return ['dia_semana' => $dia, 'hora_inicio' => $inicio, 'hora_fin' => $fin];
     }
 
+    public function test_un_tutor_nuevo_sin_horarios_recibe_el_horario_institucional_por_defecto(): void
+    {
+        Notification::fake();
+
+        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
+
+        $this->postJson('/api/admin/tutores', [
+            'nombres' => 'Ana', 'apellidos' => 'Ficticia', 'email' => 'ana.ficticia@unap.edu.pe',
+            'tipo_especialista' => 'psicologo',
+        ])->assertCreated();
+
+        $tutor = Tutor::whereHas('user', fn ($q) => $q->where('email', 'ana.ficticia@unap.edu.pe'))->firstOrFail();
+
+        $this->assertCount(10, $tutor->horarios);
+        $this->assertSame([1, 2, 3, 4, 5], $tutor->horarios->pluck('dia_semana')->map(fn ($d) => (int) $d)->unique()->sort()->values()->all());
+        $this->assertSame(['08:30', '12:00', '14:00', '17:00'], $tutor->horarios
+            ->flatMap(fn ($h) => [substr($h->hora_inicio, 0, 5), substr($h->hora_fin, 0, 5)])
+            ->unique()
+            ->sort()
+            ->values()
+            ->all());
+    }
+
     public function test_no_se_crea_un_tutor_con_horarios_incoherentes(): void
     {
         Notification::fake();
