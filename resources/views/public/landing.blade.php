@@ -6,10 +6,7 @@
         <p class="mx-auto mt-4 max-w-2xl text-sky-100">
             Acompañamos a las y los estudiantes de la UNAP para detectar a tiempo las dificultades académicas y apoyarles.
         </p>
-        <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="{{ route('simulador.publico') }}" class="boton bg-white text-sky-950 hover:bg-sky-100">Usar el simulador</a>
-            <a href="{{ route('login') }}" class="boton text-white ring-1 ring-white/60 ring-inset hover:bg-sky-900">Iniciar sesión</a>
-        </div>
+        
     </section>
 
     <section class="mt-12" aria-labelledby="apoyo">

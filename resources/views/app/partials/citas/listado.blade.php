@@ -6,6 +6,7 @@
                 <option value="">Todos</option>
                 <option value="confirmada">Confirmada</option>
                 <option value="reprogramada">Reprogramada</option>
+                <option value="pendiente_sesion">Sesión pendiente</option>
                 <option value="completada">Completada</option>
                 <option value="cancelada">Cancelada</option>
             </select>
@@ -53,18 +54,21 @@
                         @endif
                         <td x-text="textoTipo(cita.tipo_cita)"></td>
                         <td class="max-w-xs break-words" x-text="textoMotivo(cita)"></td>
-                        <td><x-badge valor="cita.estado" /></td>
+                        <td><x-badge valor="cita.estado_visual" /></td>
                         @if ($rol !== 'tutor')
                             <td class="whitespace-nowrap">
-                                <div class="flex gap-3" x-show="modificable(cita)">
-                                    <button type="button" class="enlace" @click="abrirFormulario(cita)">Reprogramar</button>
-                                    <button type="button" class="enlace" @click="pedirCancelacion(cita)">Cancelar</button>
+                                <div class="flex gap-3">
+                                    <button type="button" class="enlace" x-show="reprogramable(cita)" @click="abrirFormulario(cita)">Reprogramar</button>
+                                    <button type="button" class="enlace" x-show="cancelable(cita)" @click="pedirCancelacion(cita)">Cancelar</button>
                                 </div>
                             </td>
                         @else
                             <td class="whitespace-nowrap">
-                                <a class="enlace" x-show="registrable(cita)"
-                                   :href="`/tutor/sesiones?estudiante=${cita.estudiante?.id}&cita=${cita.cita_id}`">Registrar sesión</a>
+                                <div class="flex gap-3">
+                                    <button type="button" class="enlace" x-show="reprogramable(cita)" @click="abrirFormulario(cita)">Reprogramar</button>
+                                    <a class="enlace" x-show="registrable(cita)"
+                                       :href="`/tutor/sesiones?estudiante=${cita.estudiante?.id}&cita=${cita.cita_id}`">Registrar sesión</a>
+                                </div>
                             </td>
                         @endif
                     </tr>

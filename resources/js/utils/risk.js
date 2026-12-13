@@ -24,6 +24,9 @@ const ESTADOS = {
 
     confirmada: { texto: 'Confirmada', icono: '●', clase: CELESTE },
     reprogramada: { texto: 'Reprogramada', icono: '↻', clase: INDIGO },
+    en_proceso: { texto: 'En proceso', icono: '▶', clase: CELESTE },
+    finalizada_pendiente: { texto: 'Finalizada · sesión pendiente', icono: '!', clase: AMBAR },
+    no_asistio: { texto: 'No asistió', icono: '✕', clase: GRIS },
     cancelada: { texto: 'Cancelada', icono: '✕', clase: GRIS },
 
     aprobado: { texto: 'Proyección favorable', icono: '✓', clase: VERDE },

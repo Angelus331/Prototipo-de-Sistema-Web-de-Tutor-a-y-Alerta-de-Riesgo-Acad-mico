@@ -76,11 +76,62 @@ class TutorTest extends TestCase
         $tutor = $this->tutor();
         $estudiante = $this->estudiante();
         $this->asignacion($estudiante, $tutor);
-        $cita = $this->cita($estudiante, $tutor, ['estado' => 'reprogramada']);
+        $cita = $this->cita($estudiante, $tutor, [
+            'estado' => 'reprogramada',
+            'fecha' => now()->subDay()->toDateString(),
+        ]);
 
         $this->registrarSesion($tutor, $estudiante, $cita->id)->assertCreated();
 
         $this->assertSame(EstadoCita::COMPLETADA, $cita->refresh()->estado);
+    }
+
+    public function test_se_registra_la_no_asistencia_sin_observaciones(): void
+    {
+        $tutor = $this->tutor();
+        $estudiante = $this->estudiante();
+        $this->asignacion($estudiante, $tutor);
+        $cita = $this->cita($estudiante, $tutor, ['fecha' => now()->subDay()->toDateString()]);
+
+        Sanctum::actingAs($tutor->user);
+        $this->postJson('/api/tutor/sesiones', [
+            'estudiante_id' => $estudiante->id,
+            'cita_id' => $cita->id,
+            'fecha_sesion' => now()->toDateString(),
+            'resultado' => 'no_asistio',
+        ])->assertCreated()->assertJsonPath('data.resultado', 'no_asistio');
+
+        $this->assertSame(EstadoCita::COMPLETADA, $cita->refresh()->estado);
+        $this->assertSame('no_asistio', SesionTutoria::first()->resultado->value);
+
+        $this->getJson('/api/tutor/sesiones?estudiante_id='.$estudiante->id)
+            ->assertOk()
+            ->assertJsonPath('data.historial.0.resultado', 'no_asistio')
+            ->assertJsonPath('data.historial.0.observaciones', null)
+            ->assertJsonPath('data.historial.0.compromisos', null);
+
+        $this->getJson('/api/citas')
+            ->assertOk()
+            ->assertJsonPath('data.citas.0.estado_visual', 'no_asistio');
+    }
+
+    public function test_no_se_registra_una_sesion_antes_de_la_hora_de_inicio(): void
+    {
+        $tutor = $this->tutor();
+        $estudiante = $this->estudiante();
+        $this->asignacion($estudiante, $tutor);
+        $cita = $this->cita($estudiante, $tutor);
+
+        Sanctum::actingAs($tutor->user);
+        $this->postJson('/api/tutor/sesiones', [
+            'estudiante_id' => $estudiante->id,
+            'cita_id' => $cita->id,
+            'fecha_sesion' => now()->toDateString(),
+            'observaciones' => 'Observación ficticia.',
+        ])->assertUnprocessable()->assertJsonStructure(['errores' => ['cita_id']]);
+
+        $this->assertSame(EstadoCita::CONFIRMADA, $cita->refresh()->estado);
+        $this->assertSame(0, SesionTutoria::count());
     }
 
     public function test_se_puede_registrar_una_sesion_sin_cita(): void

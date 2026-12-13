@@ -207,9 +207,10 @@ export function validarCita(cita, disponibilidad, { hoy, ahora }) {
 
 const CITAS_ABIERTAS = ['confirmada', 'reprogramada'];
 
-// Una cita admite registrar su sesión si sigue abierta y su fecha ya llegó.
-export function admiteSesion(cita, hoy) {
-    return CITAS_ABIERTAS.includes(cita.estado) && cita.fecha <= hoy;
+// Una cita admite registrar su sesión si sigue abierta y su hora de inicio ya llegó.
+export function admiteSesion(cita, { hoy, ahora }) {
+    return CITAS_ABIERTAS.includes(cita.estado)
+        && (cita.fecha < hoy || (cita.fecha === hoy && cita.hora_inicio <= ahora));
 }
 
 // Citas abiertas que todavía no terminan, de la más cercana a la más lejana.
@@ -230,7 +231,9 @@ export function validarSesion(sesion, { hoy }) {
         errores.fecha_sesion = ['La fecha no puede ser posterior a hoy.'];
     }
 
-    if (estaVacio(sesion.observaciones)) errores.observaciones = ['Escribe las observaciones.'];
+    if (sesion.resultado !== 'no_asistio' && estaVacio(sesion.observaciones)) {
+        errores.observaciones = ['Escribe las observaciones.'];
+    }
 
     return errores;
 }

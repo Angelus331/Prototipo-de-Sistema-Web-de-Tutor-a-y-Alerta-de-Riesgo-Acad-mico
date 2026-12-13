@@ -37,8 +37,9 @@
                     </p>
                     <span x-show="sesion.tipo_atencion === 'psicologica'">@include('app.partials.tutor.confidencial')</span>
                 </div>
-                <p class="mt-2 break-words whitespace-pre-line" x-text="sesion.observaciones"></p>
-                <p class="mt-2 break-words text-slate-600" x-show="sesion.compromisos">
+                <p class="mt-2 font-semibold text-rose-700" x-show="sesion.resultado === 'no_asistio'">No asistió</p>
+                <p class="mt-2 break-words whitespace-pre-line" x-show="sesion.resultado !== 'no_asistio'" x-text="sesion.observaciones"></p>
+                <p class="mt-2 break-words text-slate-600" x-show="sesion.resultado !== 'no_asistio' && sesion.compromisos">
                     <span class="font-medium">Compromisos:</span> <span class="whitespace-pre-line" x-text="sesion.compromisos"></span>
                 </p>
             </li>

@@ -98,16 +98,26 @@ export default (rol) => ({
         return cita.motivo_consulta || '—';
     },
 
-    modificable(cita) {
-        return MODIFICABLES.includes(cita.estado);
+    reprogramable(cita) {
+        if (typeof cita.puede_reprogramar === 'boolean') return cita.puede_reprogramar;
+
+        return MODIFICABLES.includes(cita.estado)
+            && (cita.fecha > this.hoy || (cita.fecha === this.hoy && cita.hora_inicio > horaActual()));
+    },
+
+    // Una vez iniciada solo se registra la sesión o la no asistencia.
+    cancelable(cita) {
+        return ['confirmada', 'reprogramada'].includes(cita.estado)
+            && (cita.fecha > this.hoy || (cita.fecha === this.hoy && cita.hora_inicio > horaActual()));
     },
 
     registrable(cita) {
-        return admiteSesion(cita, this.hoy);
+        return admiteSesion(cita, { hoy: this.hoy, ahora: horaActual() });
     },
 
     async listar() {
         const consulta = ++this.consulta;
+        this.hoy = hoy();
         this.cargando = true;
         this.errorLista = '';
 

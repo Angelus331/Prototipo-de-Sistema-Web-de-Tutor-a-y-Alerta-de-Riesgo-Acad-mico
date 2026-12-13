@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\EstadoAsignacion;
 use App\Enums\EstadoCita;
 use App\Enums\EstadoCuenta;
+use App\Enums\ResultadoSesion;
 use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
 use App\Http\Controllers\Controller;
@@ -312,9 +313,15 @@ class TutorController extends Controller
             'estudiante_id' => ['required', 'integer', 'exists:estudiantes,id'],
             'cita_id' => ['nullable', 'integer', 'exists:citas,id'],
             'fecha_sesion' => ['required', 'date'],
-            'observaciones' => ['required', 'string'],
+            'resultado' => ['nullable', Rule::in([ResultadoSesion::ASISTIO->value, ResultadoSesion::NO_ASISTIO->value])],
+            'observaciones' => ['nullable', 'string'],
             'compromisos' => ['nullable', 'string'],
         ]);
+
+        $resultado = $data['resultado'] ?? ResultadoSesion::ASISTIO->value;
+        if ($resultado === ResultadoSesion::ASISTIO->value && trim((string) ($data['observaciones'] ?? '')) === '') {
+            throw ValidationException::withMessages(['observaciones' => ['Escribe las observaciones.']]);
+        }
 
         $user = $request->user();
         $tutor = $user->tutor;
@@ -333,8 +340,9 @@ class TutorController extends Controller
             if (! $asignacion && ! $tuvoCita) return $this->fail('El psicólogo solo puede registrar sesiones de estudiantes con cita psicológica con él.', [], 403);
         }
 
-        $sesion = DB::transaction(function () use ($data, $tutor, $asignacion, $tipoAtencion, $confidencial) {
+        $sesion = DB::transaction(function () use ($data, $tutor, $asignacion, $tipoAtencion, $confidencial, $resultado) {
             $cita = empty($data['cita_id']) ? null : $this->citaPorCompletar((int) $data['cita_id'], $tutor->id, (int) $data['estudiante_id']);
+            $noAsistio = $resultado === ResultadoSesion::NO_ASISTIO->value;
 
             $sesion = \App\Models\SesionTutoria::create([
                 'asignacion_id' => $asignacion?->id,
@@ -343,8 +351,9 @@ class TutorController extends Controller
                 'estudiante_id' => $data['estudiante_id'],
                 'tipo_atencion' => $tipoAtencion,
                 'fecha_sesion' => $data['fecha_sesion'],
-                'observaciones' => $data['observaciones'],
-                'compromisos' => $data['compromisos'] ?? null,
+                'resultado' => $resultado,
+                'observaciones' => $noAsistio ? 'No asistió' : trim($data['observaciones']),
+                'compromisos' => $noAsistio ? null : ($data['compromisos'] ?? null),
                 'es_confidencial' => $confidencial,
             ]);
             $cita?->update(['estado' => EstadoCita::COMPLETADA]);
@@ -352,8 +361,8 @@ class TutorController extends Controller
             return $sesion;
         });
 
-        $this->audit->log($user->id, 'sesion.registrada', 'sesiones_tutoria', $sesion->id, ['tipo' => $tipoAtencion], $request);
-        return $this->ok(['sesion_id' => $sesion->id, 'tipo_atencion' => $tipoAtencion, 'es_confidencial' => $confidencial], 'Sesión registrada.', 201);
+        $this->audit->log($user->id, 'sesion.registrada', 'sesiones_tutoria', $sesion->id, ['tipo' => $tipoAtencion, 'resultado' => $resultado], $request);
+        return $this->ok(['sesion_id' => $sesion->id, 'tipo_atencion' => $tipoAtencion, 'resultado' => $resultado, 'es_confidencial' => $confidencial], $resultado === ResultadoSesion::NO_ASISTIO->value ? 'No asistencia registrada.' : 'Sesión registrada.', 201);
     }
 
     private function citaPorCompletar(int $citaId, int $tutorId, int $estudianteId): \App\Models\Cita
@@ -364,6 +373,9 @@ class TutorController extends Controller
         }
         if (! in_array($cita->estado, [EstadoCita::CONFIRMADA, EstadoCita::REPROGRAMADA], true)) {
             throw ValidationException::withMessages(['cita_id' => ['La cita está cancelada o ya fue completada.']]);
+        }
+        if (now()->lt($cita->inicio())) {
+            throw ValidationException::withMessages(['cita_id' => ['La cita aún no ha comenzado.']]);
         }
         return $cita;
     }
@@ -380,14 +392,20 @@ class TutorController extends Controller
             if ($tipo === 'psicologo') $query->where('tipo_atencion', 'psicologica');
             else $query->where('tipo_atencion', 'academica');
         }
-        $historial = $query->orderByDesc('fecha_sesion')->get()->map(fn($s) => [
-            'sesion_id' => $s->id,
-            'fecha_sesion' => $s->fecha_sesion->toDateString(),
-            'codigo_estudiante' => $s->estudiante->codigo_estudiante,
-            'tipo_atencion' => $s->tipo_atencion?->value ?? $s->tipo_atencion,
-            'observaciones' => $s->observaciones,
-            'compromisos' => $s->compromisos,
-        ]);
+        $historial = $query->orderByDesc('fecha_sesion')->get()->map(function ($s) {
+            $resultado = $s->resultado?->value ?? $s->resultado;
+            $noAsistio = $resultado === ResultadoSesion::NO_ASISTIO->value;
+
+            return [
+                'sesion_id' => $s->id,
+                'fecha_sesion' => $s->fecha_sesion->toDateString(),
+                'codigo_estudiante' => $s->estudiante->codigo_estudiante,
+                'tipo_atencion' => $s->tipo_atencion?->value ?? $s->tipo_atencion,
+                'resultado' => $resultado,
+                'observaciones' => $noAsistio ? null : $s->observaciones,
+                'compromisos' => $noAsistio ? null : $s->compromisos,
+            ];
+        });
         return $this->ok(['historial' => $historial]);
     }
 }

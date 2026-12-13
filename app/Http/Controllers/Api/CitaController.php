@@ -11,11 +11,14 @@ use App\Models\Cita;
 use App\Models\Estudiante;
 use App\Models\HorarioTutor;
 use App\Models\Tutor;
+use App\Notifications\CitaReprogramadaNotification;
 use App\Services\AuditService;
 use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 class CitaController extends Controller
@@ -30,7 +33,7 @@ class CitaController extends Controller
     {
         $user = $request->user();
         $rol = $user->rol?->value ?? $user->rol;
-        $query = Cita::with(['estudiante.user', 'tutor.user'])->latest('fecha');
+        $query = Cita::with(['estudiante.user', 'tutor.user', 'sesion'])->latest('fecha');
 
         if ($rol === RolUsuario::ESTUDIANTE->value) {
             $query->where('estudiante_id', $user->estudiante?->id);
@@ -43,7 +46,10 @@ class CitaController extends Controller
             return $this->fail('No autorizado.', [], 403);
         }
 
-        if ($request->filled('estado')) $query->where('estado', $request->string('estado'));
+        $filtroEstado = $request->filled('estado') ? $request->string('estado')->toString() : null;
+        if ($filtroEstado && $filtroEstado !== 'pendiente_sesion') {
+            $query->where('estado', $filtroEstado);
+        }
         if ($request->filled('fecha')) $query->whereDate('fecha', $request->date('fecha'));
 
         $citas = $query->get()->map(fn($c) => [
@@ -55,9 +61,13 @@ class CitaController extends Controller
             'hora_inicio' => substr($c->hora_inicio, 0, 5),
             'hora_fin' => substr($c->hora_fin, 0, 5),
             'estado' => $c->estado?->value ?? $c->estado,
+            'estado_visual' => $c->estadoVisual(),
+            'puede_reprogramar' => $c->puedeReprogramar(),
+            'admite_sesion' => $c->admiteSesion(),
+            'resultado_sesion' => $c->sesion?->resultado?->value ?? $c->sesion?->resultado,
             // Bienestar no ve contenido clínico.
             'motivo_consulta' => $rol === RolUsuario::BIENESTAR->value && $c->tipo_cita === TipoCita::PSICOLOGICA ? null : $c->motivo_consulta,
-        ]);
+        ])->when($filtroEstado === 'pendiente_sesion', fn($citas) => $citas->where('estado_visual', 'finalizada_pendiente'))->values();
 
         return $this->ok(['citas' => $citas]);
     }
@@ -126,12 +136,24 @@ class CitaController extends Controller
             'hora_inicio' => ['required', 'date_format:H:i'],
             'hora_fin' => ['required', 'date_format:H:i', 'after:hora_inicio'],
         ]);
-        $this->authorizeCita($request, $cita);
+        $this->authorizeReprogramar($request, $cita);
+
         if (in_array($cita->estado, [EstadoCita::CANCELADA, EstadoCita::COMPLETADA], true)) {
             return $this->fail('No se puede reprogramar una cita cancelada o completada.', [], 422);
         }
+        if (now()->gte($cita->inicio())) {
+            return $this->fail('No se puede reprogramar una cita que ya comenzó.', [], 422);
+        }
+
+        $this->assertHorarioFuturo($data['fecha'], $data['hora_inicio']);
+        $anterior = [
+            'fecha' => $cita->fecha->toDateString(),
+            'hora_inicio' => substr($cita->hora_inicio, 0, 5),
+            'hora_fin' => substr($cita->hora_fin, 0, 5),
+        ];
 
         DB::transaction(function () use ($cita, $data) {
+            $cita = Cita::whereKey($cita->id)->lockForUpdate()->firstOrFail();
             $this->assertDisponibilidad($cita->tutor_id, $data['fecha'], $data['hora_inicio'], $data['hora_fin'], $cita->id);
             $this->assertEstudianteLibre($cita->estudiante_id, $data['fecha'], $data['hora_inicio'], $data['hora_fin'], $cita->id);
             $cita->update([
@@ -142,6 +164,7 @@ class CitaController extends Controller
             ]);
         });
 
+        $this->notificarReprogramacion($cita->refresh()->load(['estudiante.user', 'tutor.user']), $request, $anterior);
         $this->audit->log($request->user()->id, 'cita.reprogramada', 'citas', $cita->id, [], $request);
         return $this->ok(['cita_id' => $cita->id, 'estado' => $cita->estado->value], 'Cita reprogramada.');
     }
@@ -149,12 +172,13 @@ class CitaController extends Controller
     public function cancelar(Request $request, Cita $cita)
     {
         $data = $request->validate(['motivo_cancelacion' => ['required', 'string', 'max:300']]);
-        $this->authorizeCita($request, $cita);
+        $this->authorizeCancelar($request, $cita);
 
         $cancelada = DB::transaction(function () use ($request, $cita, $data) {
             // Se relee con bloqueo por si una sesión la está completando a la vez.
             $cita = Cita::whereKey($cita->id)->lockForUpdate()->firstOrFail();
             if (in_array($cita->estado, [EstadoCita::CANCELADA, EstadoCita::COMPLETADA], true)) return null;
+            if (now()->gte($cita->inicio())) return null;
             $cita->update([
                 'estado' => EstadoCita::CANCELADA,
                 'motivo_cancelacion' => $data['motivo_cancelacion'],
@@ -162,7 +186,7 @@ class CitaController extends Controller
             ]);
             return $cita;
         });
-        if (! $cancelada) return $this->fail('No se puede cancelar una cita cancelada o completada.', [], 422);
+        if (! $cancelada) return $this->fail('No se puede cancelar una cita cerrada o que ya comenzó.', [], 422);
 
         $this->audit->log($request->user()->id, 'cita.cancelada', 'citas', $cita->id, [], $request);
         return $this->ok(['cita_id' => $cancelada->id, 'estado' => $cancelada->estado->value], 'Cita cancelada.');
@@ -178,13 +202,63 @@ class CitaController extends Controller
         return $id ? (int) $id : null;
     }
 
-    private function authorizeCita(Request $request, Cita $cita): void
+    private function authorizeReprogramar(Request $request, Cita $cita): void
     {
         $user = $request->user();
         $rol = $user->rol?->value ?? $user->rol;
+
         if ($rol === RolUsuario::BIENESTAR->value) return;
         if ($rol === RolUsuario::ESTUDIANTE->value && $user->estudiante?->id === $cita->estudiante_id) return;
+        if ($rol === RolUsuario::TUTOR->value && $user->tutor?->id === $cita->tutor_id) return;
+
         abort(403, 'No autorizado.');
+    }
+
+    private function authorizeCancelar(Request $request, Cita $cita): void
+    {
+        $user = $request->user();
+        $rol = $user->rol?->value ?? $user->rol;
+
+        if ($rol === RolUsuario::BIENESTAR->value) return;
+        if ($rol === RolUsuario::ESTUDIANTE->value && $user->estudiante?->id === $cita->estudiante_id) return;
+
+        abort(403, 'No autorizado.');
+    }
+
+    private function assertHorarioFuturo(string $fecha, string $inicio): void
+    {
+        if (Carbon::parse($fecha.' '.$inicio)->lte(now())) {
+            throw ValidationException::withMessages(['hora_inicio' => ['La nueva hora debe ser futura.']]);
+        }
+    }
+
+    private function notificarReprogramacion(Cita $cita, Request $request, array $anterior): void
+    {
+        $user = $request->user();
+        $rol = $user->rol?->value ?? $user->rol;
+        $destinatarios = match ($rol) {
+            RolUsuario::ESTUDIANTE->value => [$cita->tutor?->user],
+            RolUsuario::TUTOR->value => [$cita->estudiante?->user],
+            RolUsuario::BIENESTAR->value => [$cita->tutor?->user, $cita->estudiante?->user],
+            default => [],
+        };
+
+        $destinatarios = array_values(array_filter($destinatarios));
+
+        if ($destinatarios === []) return;
+
+        try {
+            Notification::send($destinatarios, new CitaReprogramadaNotification(
+                $cita->tipo_cita?->value ?? $cita->tipo_cita,
+                $anterior['fecha'],
+                $anterior['hora_inicio'],
+                $cita->fecha->toDateString(),
+                substr($cita->hora_inicio, 0, 5),
+            ));
+        } catch (\Throwable $e) {
+            // La reprogramación ya está guardada; un fallo de correo no debe revertirla.
+            report($e);
+        }
     }
 
     private function horariosDelDia(int $tutorId, string $fecha): Collection

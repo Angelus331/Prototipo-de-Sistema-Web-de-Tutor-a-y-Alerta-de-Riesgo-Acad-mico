@@ -48,10 +48,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/tutor/sesiones', [TutorController::class, 'historialSesiones']);
     });
 
-    Route::middleware('role:estudiante,bienestar')->group(function () {
+    Route::middleware('role:estudiante,bienestar,tutor')->group(function () {
         Route::get('/citas/disponibilidad', [CitaController::class, 'disponibilidad']);
-        Route::post('/citas', [CitaController::class, 'store']);
         Route::patch('/citas/{cita}/reprogramar', [CitaController::class, 'reprogramar']);
+    });
+
+    Route::middleware('role:estudiante,bienestar')->group(function () {
+        Route::post('/citas', [CitaController::class, 'store']);
         Route::patch('/citas/{cita}/cancelar', [CitaController::class, 'cancelar']);
     });
 

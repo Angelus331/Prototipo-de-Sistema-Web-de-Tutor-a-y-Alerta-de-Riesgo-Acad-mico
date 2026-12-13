@@ -20,7 +20,7 @@ export const historialSesiones = () => ({
             (sesion) =>
                 (!desde || sesion.fecha_sesion >= desde) &&
                 (!hasta || sesion.fecha_sesion <= hasta) &&
-                (!texto || `${sesion.observaciones} ${sesion.compromisos ?? ''}`.toLowerCase().includes(texto)),
+                (!texto || `${sesion.resultado === 'no_asistio' ? 'No asistió' : ''} ${sesion.observaciones ?? ''} ${sesion.compromisos ?? ''}`.toLowerCase().includes(texto)),
         );
     },
 
