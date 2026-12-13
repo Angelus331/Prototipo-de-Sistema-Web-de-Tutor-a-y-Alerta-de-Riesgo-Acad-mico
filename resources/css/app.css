@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Inter', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-unap-navy: #0F2A4A;
+    --color-unap-navy-dark: #0A1D35;
+    --color-unap-royal: #1D4ED8;
+    --color-unap-gold: #D97706;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+@layer base {
+    body {
+        background-color: #F8FAFC;
+        color: #0F172A;
+    }
+
+    :focus-visible {
+        outline: 2px solid #1D4ED8;
+        outline-offset: 2px;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
+}
+
+@utility boton {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@layer components {
+    .boton-primario {
+        @apply boton bg-[#0F2A4A] text-white shadow-xs hover:bg-[#163A63];
+    }
+
+    .boton-acento {
+        @apply boton bg-[#1D4ED8] text-white shadow-xs hover:bg-[#1E40AF];
+    }
+
+    .boton-secundario {
+        @apply boton bg-white text-slate-800 ring-1 ring-slate-300 ring-inset hover:bg-slate-50;
+    }
+
+    .enlace {
+        @apply font-medium text-[#1D4ED8] underline underline-offset-2 hover:text-[#0F2A4A];
+    }
+
+    .etiqueta {
+        @apply mb-1.5 block text-sm font-medium text-slate-700;
+    }
+
+    .campo {
+        @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 aria-invalid:border-rose-500;
+    }
+
+    .alerta-error {
+        @apply rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800;
+    }
+
+    .alerta-exito {
+        @apply rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800;
+    }
+
+    .alerta-aviso {
+        @apply rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950;
+    }
+
+    .tabla {
+        @apply min-w-full text-left text-sm;
+    }
+
+    .tabla th {
+        @apply border-b border-slate-200 bg-slate-50/90 px-3.5 py-2.5 text-xs font-semibold tracking-wider text-slate-600 uppercase whitespace-nowrap;
+    }
+
+    .tabla td {
+        @apply border-b border-slate-100 px-3.5 py-3 align-middle text-slate-800;
+    }
+
+    .tabla tbody tr:hover {
+        @apply bg-slate-50/70;
+    }
+
+    .tabla caption {
+        @apply sr-only;
+    }
+
+    .zona-drop {
+        @apply flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center transition hover:border-[#1D4ED8] hover:bg-blue-50/40;
+    }
+
+    .zona-drop.activa {
+        @apply border-[#1D4ED8] bg-blue-50/70;
+    }
+
+    .otp-casilla {
+        @apply h-12 w-11 rounded-lg border border-slate-300 bg-white text-center text-xl font-bold text-[#0F2A4A] shadow-2xs transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20;
+    }
+}
+
+@media print {
+    aside,
+    header,
+    .no-imprimir {
+        display: none !important;
+    }
+
+    .lg\:pl-64 {
+        padding-left: 0 !important;
+    }
+
+    body {
+        background: #ffffff !important;
+    }
+}

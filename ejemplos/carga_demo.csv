@@ -1,0 +1,9 @@
+codigo_estudiante,nombres,apellidos,email,escuela_codigo,promedio_nota,porcentaje_asistencia
+900001,Ana,Ficticia,900001@unap.edu.pe,SIS,14.5,95
+900002,Bruno,Ficticio,900002@unap.edu.pe,SIS,10.5,90
+900003,Carla,Ficticia,900003@unap.edu.pe,SIS,07.0,92
+900004,Diego,Ficticio,900004@unap.edu.pe,SIS,13.0,65
+900005,Elena,Ficticia,900005@unap.edu.pe,SIS,12.0,90
+900006,Fabio,Ficticio,900006@unap.edu.pe,SIS,25.0,100
+900007,Gina,Ficticia,900007@unap.edu.pe,XXX,09.0,80
+900008,Hugo,Ficticio,900008@correo.test,SIS,09.0,80

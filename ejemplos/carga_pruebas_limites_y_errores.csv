@@ -1,0 +1,9 @@
+codigo_estudiante,nombres,apellidos,email,escuela_codigo,promedio_nota,porcentaje_asistencia
+202401,Ana,Torres,202401@unap.edu.pe,SIS,11.0,85
+202402,Luis,Mamani,202402@unap.edu.pe,SIS,10.5,90
+202403,Rosa,Condori,202403@unap.edu.pe,SIS,14.0,80
+202404,Jorge,Huanca,202404@unap.edu.pe,SIS,07.5,65
+202405,Fabio,ErrorNota,202405@unap.edu.pe,SIS,25.0,100
+202406,Gina,ErrorAsis,202406@unap.edu.pe,SIS,14.0,150
+202407,Hugo,ErrorTexto,202407@unap.edu.pe,SIS,ABC,90
+ABC12,Invalido,Codigo,abc12@unap.edu.pe,SIS,09.0,70
