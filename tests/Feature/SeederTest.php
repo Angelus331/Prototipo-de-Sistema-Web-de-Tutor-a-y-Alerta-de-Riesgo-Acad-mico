@@ -1,0 +1,29 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\HorarioTutor;
+use App\Models\Tutor;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_los_tutores_de_prueba_atienden_de_lunes_a_sabado_en_dos_turnos(): void
+    {
+        $this->seed();
+        // Volver a sembrar no debe duplicar horarios.
+        $this->seed();
+
+        $this->assertSame(2, Tutor::count());
+
+        foreach (Tutor::with('horarios')->get() as $tutor) {
+            $this->assertCount(12, $tutor->horarios);
+            $this->assertSame([1, 2, 3, 4, 5, 6], $tutor->horarios->pluck('dia_semana')->map(fn ($d) => (int) $d)->unique()->sort()->values()->all());
+        }
+
+        $this->assertSame(24, HorarioTutor::where('activo', true)->count());
+    }
+}
