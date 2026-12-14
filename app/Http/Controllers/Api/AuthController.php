@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Notifications\ActivarCuentaNotification;
 use App\Notifications\OtpCodeNotification;
 use App\Services\AuditService;
+use App\Services\LoginSecurityService;
 use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -19,7 +21,10 @@ class AuthController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private AuditService $audit) {}
+    public function __construct(
+        private AuditService $audit,
+        private LoginSecurityService $security,
+    ) {}
 
     public function login(Request $request)
     {
@@ -28,16 +33,48 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $user = User::where('email', strtolower(trim((string) $data['email'])))->first();
+
+        if ($user && $this->security->estaBloqueado($user)) {
+            $this->audit->log($user->id, 'auth.login.bloqueado', 'users', $user->id, ['motivo' => 'bloqueo_vigente'], $request);
+
+            return $this->respuestaBloqueo(
+                'Cuenta bloqueada temporalmente por intentos fallidos.',
+                $this->security->segundosRestantes($user->bloqueado_hasta)
+            );
+        }
+
         // Una cuenta sin activar no tiene contraseña: se informa antes de comprobar credenciales.
         if ($user && $user->activo && $user->estado_cuenta === EstadoCuenta::PENDIENTE_ACTIVACION) {
             return $this->fail('Cuenta pendiente de activación.', [], 403, [
                 'estado_cuenta' => EstadoCuenta::PENDIENTE_ACTIVACION->value,
             ]);
         }
+
         if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password)) {
+            if ($user) {
+                $bloqueado = $this->security->registrarFalloLogin($user);
+                $this->audit->log($user->id, 'auth.login.fallido', 'users', $user->id, [
+                    'motivo' => 'credenciales_invalidas',
+                ], $request);
+
+                if ($bloqueado) {
+                    $this->audit->log($user->id, 'auth.login.bloqueado', 'users', $user->id, [
+                        'motivo' => 'maximo_intentos',
+                    ], $request);
+
+                    return $this->respuestaBloqueo(
+                        'Cuenta bloqueada temporalmente por intentos fallidos.',
+                        $this->security->segundosRestantes($user->bloqueado_hasta)
+                    );
+                }
+            }
+
             throw ValidationException::withMessages(['email' => ['Credenciales inválidas.']]);
         }
+
+        $this->security->limpiarIntentosLogin($user);
+
         if (! $this->puedeIniciarSesion($user)) {
             return $this->fail('Cuenta no activa.', [], 403);
         }
@@ -48,6 +85,7 @@ class AuthController extends Controller
             'otp_codigo_hash' => Hash::make($code),
             'otp_expira_en' => now()->addMinutes($minutes),
             'otp_intentos' => 0,
+            'otp_bloqueado_hasta' => null,
         ])->save();
 
         $tempToken = Str::uuid()->toString();
@@ -77,11 +115,27 @@ class AuthController extends Controller
         if (! $this->puedeIniciarSesion($user)) {
             return $this->fail('Cuenta no activa.', [], 403);
         }
-        if ($user->otp_intentos >= (int) config('tutoria.otp_max_intentos', 5)) {
-            return $this->fail('Máximo de intentos OTP excedido.', [], 429);
+        if ($this->security->otpBloqueado($user)) {
+            $this->audit->log($user->id, 'auth.otp.bloqueado', 'users', $user->id, ['motivo' => 'bloqueo_vigente'], $request);
+
+            return $this->respuestaBloqueo(
+                'Máximo de intentos OTP excedido. Intente nuevamente más tarde.',
+                $this->security->segundosRestantes($user->otp_bloqueado_hasta)
+            );
         }
         if (! Hash::check($data['codigo_otp'], $user->otp_codigo_hash)) {
-            $user->increment('otp_intentos');
+            $bloqueado = $this->security->registrarFalloOtp($user);
+            $this->audit->log($user->id, 'auth.otp.fallido', 'users', $user->id, ['motivo' => 'codigo_invalido'], $request);
+
+            if ($bloqueado) {
+                $this->audit->log($user->id, 'auth.otp.bloqueado', 'users', $user->id, ['motivo' => 'maximo_intentos'], $request);
+
+                return $this->respuestaBloqueo(
+                    'Máximo de intentos OTP excedido. Intente nuevamente más tarde.',
+                    $this->security->segundosRestantes($user->otp_bloqueado_hasta)
+                );
+            }
+
             return $this->fail('OTP inválido.', [], 422);
         }
 
@@ -89,6 +143,7 @@ class AuthController extends Controller
             'otp_codigo_hash' => null,
             'otp_expira_en' => null,
             'otp_intentos' => 0,
+            'otp_bloqueado_hasta' => null,
             'ultimo_acceso_at' => now(),
         ])->save();
         Cache::forget('otp:'.$data['token_temporal']);
@@ -142,7 +197,7 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $user = User::where('email', strtolower($data['email']))->first();
+        $user = User::where('email', strtolower(trim((string) $data['email'])))->first();
         if (! $user) {
             return $this->fail('Usuario no encontrado.', [], 404);
         }
@@ -167,12 +222,14 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         $request->user()?->currentAccessToken()?->delete();
+
         return $this->ok(['logout' => true], 'Sesión cerrada.');
     }
 
     public function me(Request $request)
     {
         $u = $request->user();
+
         return $this->ok([
             'id' => $u->id,
             'email' => $u->email,
@@ -189,10 +246,17 @@ class AuthController extends Controller
         return $user->activo && $user->estado_cuenta === EstadoCuenta::ACTIVA;
     }
 
+    private function respuestaBloqueo(string $mensaje, int $segundos): JsonResponse
+    {
+        return $this->fail($mensaje, [], 429)
+            ->header('Retry-After', (string) max(1, $segundos));
+    }
+
     private function maskEmail(string $email): string
     {
         [$name, $domain] = explode('@', $email);
         $prefix = substr($name, 0, min(4, strlen($name)));
+
         return $prefix.'***@'.$domain;
     }
 

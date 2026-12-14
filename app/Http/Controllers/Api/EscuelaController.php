@@ -12,7 +12,7 @@ class EscuelaController extends Controller
 
     public function index()
     {
-        $escuelas = EscuelaProfesional::orderBy('nombre')->get()->map(fn($e) => [
+        $escuelas = EscuelaProfesional::orderBy('nombre')->get()->map(fn ($e) => [
             'id' => $e->id,
             'codigo' => $e->codigo_escuela,
             'nombre' => $e->nombre,

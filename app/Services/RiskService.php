@@ -60,8 +60,12 @@ class RiskService
             $nivel = NivelRiesgo::MEDIO;
         }
 
-        if ($notaMedio) $motivos[] = sprintf('Nota baja (%.2f)', $nota);
-        if ($asisMedio) $motivos[] = sprintf('Asistencia crítica (%.2f%%)', $asistencia);
+        if ($notaMedio) {
+            $motivos[] = sprintf($notaAlto ? 'Nota crítica (%.2f)' : 'Nota baja (%.2f)', $nota);
+        }
+        if ($asisMedio) {
+            $motivos[] = sprintf($asisAlto ? 'Asistencia crítica (%.2f%%)' : 'Asistencia baja (%.2f%%)', $asistencia);
+        }
 
         return ['nivel_riesgo' => $nivel, 'motivos_json' => $motivos];
     }

@@ -6,6 +6,7 @@ use App\Enums\RolUsuario;
 use App\Models\NotificacionSistema;
 use App\Models\User;
 use App\Notifications\AlertaRiesgoNotification;
+use App\Services\RiskService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
@@ -72,6 +73,15 @@ class RiesgoTest extends TestCase
 
         $this->assertSame(0, NotificacionSistema::count());
         Notification::assertNothingSent();
+    }
+
+    public function test_las_etiquetas_distinguen_riesgo_medio_de_critico(): void
+    {
+        $medio = app(RiskService::class)->calcular(10, 80);
+        $this->assertSame(['Nota baja (10.00)', 'Asistencia baja (80.00%)'], $medio['motivos_json']);
+
+        $critico = app(RiskService::class)->calcular(7, 60);
+        $this->assertSame(['Nota crítica (7.00)', 'Asistencia crítica (60.00%)'], $critico['motivos_json']);
     }
 
     public function test_cp03_valores_limite_11_y_85_no_disparan_falsas_alertas(): void

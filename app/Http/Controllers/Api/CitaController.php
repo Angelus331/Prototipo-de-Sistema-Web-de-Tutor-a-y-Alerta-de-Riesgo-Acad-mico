@@ -11,6 +11,8 @@ use App\Services\AuditService;
 use App\Services\CitaService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 class CitaController extends Controller
 {
@@ -101,6 +103,8 @@ class CitaController extends Controller
             return $this->fail('No se pudo determinar el estudiante.', [], 422);
         }
 
+        $this->assertHorarioFuturo($data['fecha'], $data['hora_inicio']);
+
         $cita = $this->citaService->crear($estudianteId, $data);
         $this->audit->log($user->id, 'cita.creada', 'citas', $cita->id, [], $request);
 
@@ -118,6 +122,8 @@ class CitaController extends Controller
         if (in_array($cita->estado, [EstadoCita::CANCELADA, EstadoCita::COMPLETADA], true)) {
             return $this->fail('No se puede reprogramar una cita cancelada o completada.', [], 422);
         }
+
+        $this->assertHorarioFuturo($data['fecha'], $data['hora_inicio']);
 
         $cita = $this->citaService->reprogramar($cita, $data);
         $this->audit->log($request->user()->id, 'cita.reprogramada', 'citas', $cita->id, [], $request);
@@ -149,6 +155,14 @@ class CitaController extends Controller
         $id = $request->input('estudiante_id');
 
         return $id ? (int) $id : null;
+    }
+
+    private function assertHorarioFuturo(string $fecha, string $hora): void
+    {
+        $inicio = Carbon::createFromFormat('Y-m-d H:i', $fecha.' '.$hora, config('app.timezone'));
+        if ($inicio === false || $inicio->lessThanOrEqualTo(now())) {
+            throw ValidationException::withMessages(['hora_inicio' => ['La hora de inicio debe ser futura.']]);
+        }
     }
 
     private function authorizeCita(Request $request, Cita $cita): void

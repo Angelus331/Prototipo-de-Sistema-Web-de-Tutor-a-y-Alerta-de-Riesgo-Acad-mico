@@ -6,6 +6,7 @@ use App\Enums\EstadoCargaMasiva;
 use App\Enums\RolUsuario;
 use App\Models\CargaMasiva;
 use App\Models\EscuelaProfesional;
+use App\Services\CargaMasivaService;
 use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -19,8 +20,11 @@ class ReporteTest extends TestCase
     use CreaDatosTutoria, RefreshDatabase;
 
     private const ALTO = '210001,Ana,Ficticia,210001@unap.edu.pe,SIS,7,90';
+
     private const MEDIO = '210002,Luis,Prueba,210002@unap.edu.pe,SIS,10,90';
+
     private const BAJO = '210003,Rosa,Demo,210003@unap.edu.pe,SIS,16,95';
+
     // Repite un código que ya existe, con otro correo.
     private const CONFLICTIVA = '210001,Ana,Ficticia,otro.correo@unap.edu.pe,SIS,10,90';
 
@@ -122,5 +126,38 @@ class ReporteTest extends TestCase
         $this->assertReporte(2, 1, '2026-I');
         $reporte = $this->assertReporte(4, 2, '');
         $this->assertCount(1, $reporte['por_escuela']);
+    }
+
+    public function test_rechaza_formulas_csv_y_campos_fuera_de_limite(): void
+    {
+        $this->cargar([
+            '210010,=2+2,Ficticia,210010@unap.edu.pe,SIS,10,90',
+            '210011,+SUM(A1),Ficticia,210011@unap.edu.pe,SIS,10,90',
+            '210012,-2+3,Ficticia,210012@unap.edu.pe,SIS,10,90',
+            '210013,@cmd,Ficticia,210013@unap.edu.pe,SIS,10,90',
+            '210014,'.str_repeat('A', 101).',Ficticia,210014@unap.edu.pe,SIS,10,90',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.resumen.total_validos', 0)
+            ->assertJsonPath('data.resumen.total_rechazados', 5)
+            ->assertJsonPath('data.registros_rechazados.0.error', 'Valor potencialmente inseguro en CSV.')
+            ->assertJsonPath('data.registros_rechazados.1.error', 'Valor potencialmente inseguro en CSV.')
+            ->assertJsonPath('data.registros_rechazados.2.error', 'Valor potencialmente inseguro en CSV.')
+            ->assertJsonPath('data.registros_rechazados.3.error', 'Valor potencialmente inseguro en CSV.')
+            ->assertJsonPath('data.registros_rechazados.4.error', 'El campo nombres excede 100 caracteres.');
+
+        $filaConControl = [
+            'codigo_estudiante' => '210015',
+            'nombres' => "Ana\x00Ficticia",
+            'apellidos' => 'Ficticia',
+            'email' => '210015@unap.edu.pe',
+            'escuela_codigo' => 'SIS',
+            'promedio_nota' => '10',
+            'porcentaje_asistencia' => '90',
+        ];
+        $this->assertSame(
+            'El campo contiene caracteres de control no permitidos.',
+            app(CargaMasivaService::class)->validarFila($filaConControl)
+        );
     }
 }

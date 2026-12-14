@@ -13,7 +13,10 @@ class OtpCodeNotification extends Notification implements ShouldQueue
 
     public function __construct(public string $code, public int $minutes) {}
 
-    public function via(object $notifiable): array { return ['mail']; }
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
 
     public function toMail(object $notifiable): MailMessage
     {

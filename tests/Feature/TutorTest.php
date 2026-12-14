@@ -59,6 +59,16 @@ class TutorTest extends TestCase
         $this->getJson('/api/tutor/estudiantes')->assertJsonCount(2, 'data.estudiantes');
     }
 
+    public function test_un_usuario_tutor_sin_registro_no_puede_consultar_el_historial(): void
+    {
+        $estudiante = $this->estudiante();
+        Sanctum::actingAs($this->usuario(RolUsuario::TUTOR));
+
+        $this->getJson('/api/tutor/sesiones?estudiante_id='.$estudiante->id)
+            ->assertForbidden()
+            ->assertJsonPath('mensaje', 'Usuario no es tutor.');
+    }
+
     private function registrarSesion(Tutor $tutor, Estudiante $estudiante, ?int $citaId)
     {
         Sanctum::actingAs($tutor->user);

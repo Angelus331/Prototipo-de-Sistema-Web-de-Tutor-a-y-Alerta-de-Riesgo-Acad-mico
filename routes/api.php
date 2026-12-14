@@ -14,17 +14,17 @@ use App\Http\Controllers\Api\TutorController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
-    Route::post('/verificar-otp', [AuthController::class, 'verificarOtp'])->middleware('throttle:10,1');
-    Route::post('/activar-cuenta', [AuthController::class, 'activarCuenta']);
-    Route::post('/reenviar-activacion', [AuthController::class, 'reenviarActivacion'])->middleware('throttle:5,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/verificar-otp', [AuthController::class, 'verificarOtp'])->middleware('throttle:otp');
+    Route::post('/activar-cuenta', [AuthController::class, 'activarCuenta'])->middleware('throttle:activacion');
+    Route::post('/reenviar-activacion', [AuthController::class, 'reenviarActivacion'])->middleware('throttle:activacion');
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
     });
 });
 
-Route::post('/simulador/calcular', [SimuladorController::class, 'calcular']);
+Route::post('/simulador/calcular', [SimuladorController::class, 'calcular'])->middleware('throttle:30,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/notificaciones', [NotificacionController::class, 'index']);
