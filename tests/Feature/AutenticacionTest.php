@@ -34,7 +34,7 @@ class AutenticacionTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('Acceso institucional')
+            ->assertSee('Portal Institucional de Tutoría UNAP')
             ->assertSee('Iniciar sesión');
     }
 
