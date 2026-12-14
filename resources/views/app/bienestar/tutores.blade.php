@@ -61,98 +61,38 @@
                 </div>
 
                 <fieldset class="space-y-3">
-                    <legend class="etiqueta">Horario de atención</legend>
+                    <legend class="etiqueta">Horarios de atención</legend>
+                    <p class="text-sm text-slate-600" x-show="!formulario.horarios.length">Sin horarios no se le podrán agendar citas.</p>
 
-                    <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Forma de configurar el horario">
-                        <label class="flex items-center gap-2">
-                            <input type="radio" value="laboral" x-model="formulario.modo_horario" @change="errores = {}">
-                            <span>Lunes a viernes</span>
-                        </label>
-                        <label class="flex items-center gap-2">
-                            <input type="radio" value="dias" x-model="formulario.modo_horario" @change="errores = {}">
-                            <span>Días específicos</span>
-                        </label>
-                        <label class="flex items-center gap-2">
-                            <input type="radio" value="personalizado" x-model="formulario.modo_horario" @change="errores = {}">
-                            <span>Personalizado</span>
-                        </label>
-                    </div>
-
-                    <div class="space-y-3" x-show="formulario.modo_horario !== 'personalizado'">
-                        <p class="text-sm text-slate-600" x-show="formulario.modo_horario === 'laboral'">
-                            Se aplica el mismo horario de lunes a viernes. Puedes editar las horas.
-                        </p>
-
-                        <div class="space-y-2" x-show="formulario.modo_horario === 'dias'">
-                            <span class="etiqueta">Días</span>
-                            <div class="flex flex-wrap gap-x-4 gap-y-2">
-                                <template x-for="(dia, d) in dias" :key="d">
-                                    <label class="flex items-center gap-2">
-                                        <input type="checkbox" :value="d + 1" x-model="formulario.dias_seleccionados">
-                                        <span x-text="dia"></span>
-                                    </label>
-                                </template>
+                    <template x-for="(bloque, i) in formulario.horarios" :key="i">
+                        <div class="rounded-lg border border-slate-200 p-3">
+                            <div class="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+                                <label class="col-span-2 text-sm sm:col-span-1">
+                                    <span class="etiqueta">Día</span>
+                                    <select class="campo" x-model="bloque.dia_semana">
+                                        <template x-for="(dia, d) in dias" :key="d">
+                                            <option :value="d + 1" :selected="Number(bloque.dia_semana) === d + 1" x-text="dia"></option>
+                                        </template>
+                                    </select>
+                                </label>
+                                <label class="text-sm">
+                                    <span class="etiqueta">Desde</span>
+                                    <input type="time" class="campo" x-model="bloque.hora_inicio" :aria-invalid="Boolean(errores[`horarios.${i}.hora_inicio`])">
+                                </label>
+                                <label class="text-sm">
+                                    <span class="etiqueta">Hasta</span>
+                                    <input type="time" class="campo" x-model="bloque.hora_fin" :aria-invalid="Boolean(errores[`horarios.${i}.hora_fin`])">
+                                </label>
+                                <button type="button" class="boton-secundario col-span-2 sm:col-span-1" @click="quitarBloque(i)" :aria-label="`Quitar horario ${i + 1}`">Quitar</button>
                             </div>
-                            <p id="error-dias_seleccionados" class="text-sm text-rose-700" role="alert"
-                               x-show="errores.dias_seleccionados" x-text="errores.dias_seleccionados?.[0]"></p>
+                            <template x-for="campo in ['dia_semana', 'hora_inicio', 'hora_fin']" :key="campo">
+                                <p class="mt-1 text-sm text-rose-700" role="alert" x-show="errores[`horarios.${i}.${campo}`]" x-text="errores[`horarios.${i}.${campo}`]?.[0]"></p>
+                            </template>
                         </div>
+                    </template>
 
-                        <template x-for="(bloque, i) in formulario.bloques_comunes" :key="i">
-                            <div class="rounded-lg border border-slate-200 p-3">
-                                <div class="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                                    <label class="text-sm">
-                                        <span class="etiqueta">Desde</span>
-                                        <input type="time" class="campo" x-model="bloque.hora_inicio" :aria-invalid="Boolean(errores[`bloques_comunes.${i}.hora_inicio`])">
-                                    </label>
-                                    <label class="text-sm">
-                                        <span class="etiqueta">Hasta</span>
-                                        <input type="time" class="campo" x-model="bloque.hora_fin" :aria-invalid="Boolean(errores[`bloques_comunes.${i}.hora_fin`])">
-                                    </label>
-                                    <button type="button" class="boton-secundario col-span-2 sm:col-span-1" @click="quitarBloqueComun(i)"
-                                            :aria-label="`Quitar bloque ${i + 1}`" x-show="formulario.bloques_comunes.length > 1">Quitar</button>
-                                </div>
-                                <template x-for="campo in ['hora_inicio', 'hora_fin']" :key="campo">
-                                    <p class="mt-1 text-sm text-rose-700" role="alert" x-show="errores[`bloques_comunes.${i}.${campo}`]" x-text="errores[`bloques_comunes.${i}.${campo}`]?.[0]"></p>
-                                </template>
-                            </div>
-                        </template>
-
-                        <button type="button" class="boton-secundario" @click="agregarBloqueComun()">Agregar bloque</button>
-                    </div>
-
-                    <div class="space-y-3" x-show="formulario.modo_horario === 'personalizado'">
-                        <p class="text-sm text-slate-600">Cada bloque puede tener un día y un horario distinto.</p>
-
-                        <template x-for="(bloque, i) in formulario.horarios" :key="i">
-                            <div class="rounded-lg border border-slate-200 p-3">
-                                <div class="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
-                                    <label class="col-span-2 text-sm sm:col-span-1">
-                                        <span class="etiqueta">Día</span>
-                                        <select class="campo" x-model="bloque.dia_semana">
-                                            <template x-for="(dia, d) in dias" :key="d">
-                                                <option :value="d + 1" :selected="Number(bloque.dia_semana) === d + 1" x-text="dia"></option>
-                                            </template>
-                                        </select>
-                                    </label>
-                                    <label class="text-sm">
-                                        <span class="etiqueta">Desde</span>
-                                        <input type="time" class="campo" x-model="bloque.hora_inicio" :aria-invalid="Boolean(errores[`horarios.${i}.hora_inicio`])">
-                                    </label>
-                                    <label class="text-sm">
-                                        <span class="etiqueta">Hasta</span>
-                                        <input type="time" class="campo" x-model="bloque.hora_fin" :aria-invalid="Boolean(errores[`horarios.${i}.hora_fin`])">
-                                    </label>
-                                    <button type="button" class="boton-secundario col-span-2 sm:col-span-1" @click="quitarBloque(i)" :aria-label="`Quitar horario ${i + 1}`">Quitar</button>
-                                </div>
-                                <template x-for="campo in ['dia_semana', 'hora_inicio', 'hora_fin']" :key="campo">
-                                    <p class="mt-1 text-sm text-rose-700" role="alert" x-show="errores[`horarios.${i}.${campo}`]" x-text="errores[`horarios.${i}.${campo}`]?.[0]"></p>
-                                </template>
-                            </div>
-                        </template>
-
-                        <button type="button" class="boton-secundario" @click="agregarBloque()">Agregar horario</button>
-                        <x-form-error campo="horarios" />
-                    </div>
+                    <button type="button" class="boton-secundario" @click="agregarBloque()">Agregar horario</button>
+                    <x-form-error campo="horarios" />
                 </fieldset>
 
                 <p class="alerta-error" role="alert" x-show="error" x-text="error"></p>

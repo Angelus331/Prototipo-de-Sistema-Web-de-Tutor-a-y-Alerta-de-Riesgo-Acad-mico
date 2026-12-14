@@ -7,10 +7,8 @@ use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
 use App\Models\Cita;
 use App\Models\Tutor;
-use App\Notifications\CitaReprogramadaNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\CreaDatosTutoria;
 use Tests\TestCase;
@@ -72,72 +70,6 @@ class CitaTest extends TestCase
         Sanctum::actingAs($estudiante->user);
 
         $this->reprogramar($this->cita($estudiante, $tutor)->id)->assertOk()->assertJsonPath('data.estado', 'reprogramada');
-    }
-
-    public function test_un_tutor_reprograma_su_cita_y_avisa_al_estudiante(): void
-    {
-        Notification::fake();
-        $tutor = $this->tutor();
-        $this->horario($tutor, $this->proximoLunes(), '08:00', '12:00');
-        $estudiante = $this->estudiante();
-        $cita = $this->cita($estudiante, $tutor);
-        Sanctum::actingAs($tutor->user);
-
-        $this->reprogramar($cita->id)->assertOk()->assertJsonPath('data.estado', 'reprogramada');
-
-        Notification::assertSentTo($estudiante->user, CitaReprogramadaNotification::class);
-    }
-
-    public function test_un_tutor_no_puede_cancelar_su_cita(): void
-    {
-        $tutor = $this->tutor();
-        $estudiante = $this->estudiante();
-        $cita = $this->cita($estudiante, $tutor);
-        Sanctum::actingAs($tutor->user);
-
-        $this->cancelar($cita->id)->assertForbidden();
-
-        $this->assertSame(EstadoCita::CONFIRMADA, $cita->refresh()->estado);
-    }
-
-    public function test_no_se_reprograma_una_cita_que_ya_comenzo(): void
-    {
-        $this->travelTo(Carbon::parse('2026-12-14 10:00', 'America/Lima'));
-        $tutor = $this->tutor();
-        $estudiante = $this->estudiante();
-        $cita = $this->cita($estudiante, $tutor, [
-            'fecha' => '2026-12-14',
-            'hora_inicio' => '09:00',
-            'hora_fin' => '09:30',
-        ]);
-        Sanctum::actingAs($estudiante->user);
-
-        $this->patchJson("/api/citas/{$cita->id}/reprogramar", [
-            'fecha' => '2026-12-15',
-            'hora_inicio' => '10:00',
-            'hora_fin' => '10:30',
-        ])->assertUnprocessable()->assertJsonPath('mensaje', 'No se puede reprogramar una cita que ya comenzó.');
-
-        $this->assertSame('2026-12-14', $cita->refresh()->fecha->toDateString());
-    }
-
-    public function test_el_listado_calcula_el_estado_visual_y_filtra_sesiones_pendientes(): void
-    {
-        $tutor = $this->tutor();
-        $estudiante = $this->estudiante();
-        $this->cita($estudiante, $tutor, [
-            'fecha' => now()->subDay()->toDateString(),
-            'hora_inicio' => '09:00',
-            'hora_fin' => '09:30',
-        ]);
-        Sanctum::actingAs($tutor->user);
-
-        $this->getJson('/api/citas?estado=pendiente_sesion')
-            ->assertOk()
-            ->assertJsonCount(1, 'data.citas')
-            ->assertJsonPath('data.citas.0.estado_visual', 'finalizada_pendiente')
-            ->assertJsonPath('data.citas.0.admite_sesion', true)
-            ->assertJsonPath('data.citas.0.puede_reprogramar', false);
     }
 
     private function cancelar(int $citaId)

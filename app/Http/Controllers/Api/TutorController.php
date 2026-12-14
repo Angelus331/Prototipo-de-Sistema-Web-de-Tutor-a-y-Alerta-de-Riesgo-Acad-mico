@@ -3,18 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\EstadoAsignacion;
-use App\Enums\EstadoCita;
 use App\Enums\EstadoCuenta;
-use App\Enums\ResultadoSesion;
 use App\Enums\RolUsuario;
 use App\Enums\TipoEspecialista;
 use App\Http\Controllers\Controller;
-use App\Models\EscuelaProfesional;
+use App\Models\AsignacionTutoria;
+use App\Models\Cita;
+use App\Models\Estudiante;
+use App\Models\EvaluacionRiesgo;
 use App\Models\HorarioTutor;
+use App\Models\SesionTutoria;
 use App\Models\Tutor;
 use App\Models\User;
 use App\Notifications\ActivarCuentaNotification;
 use App\Services\AuditService;
+use App\Services\SeguimientoService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +28,11 @@ use Illuminate\Validation\ValidationException;
 class TutorController extends Controller
 {
     use ApiResponse;
-    public function __construct(private AuditService $audit) {}
+
+    public function __construct(
+        private AuditService $audit,
+        private SeguimientoService $seguimiento,
+    ) {}
 
     public function index(Request $request)
     {
@@ -36,17 +43,25 @@ class TutorController extends Controller
         ]);
 
         $esBienestar = $request->user()->rol === RolUsuario::BIENESTAR;
-        $query = Tutor::with(['user', 'escuela', 'horarios' => fn($q) => $q->where('activo', true)->orderBy('dia_semana')->orderBy('hora_inicio')])
-            ->withCount(['asignaciones as carga_actual' => fn($q) => $q->where('estado', 'activa')])
+        $query = Tutor::with(['user', 'escuela', 'horarios' => fn ($q) => $q->where('activo', true)->orderBy('dia_semana')->orderBy('hora_inicio')])
+            ->withCount(['asignaciones as carga_actual' => fn ($q) => $q->where('estado', 'activa')])
             ->where('activo', true);
 
-        if (! empty($data['tipo_especialista'])) $query->where('tipo_especialista', $data['tipo_especialista']);
-        if (! empty($data['escuela_id'])) $query->where('escuela_id', $data['escuela_id']);
+        if (! empty($data['tipo_especialista'])) {
+            $query->where('tipo_especialista', $data['tipo_especialista']);
+        }
+        if (! empty($data['escuela_id'])) {
+            $query->where('escuela_id', $data['escuela_id']);
+        }
+
         $tutores = $query->get()->filter(function ($t) use ($data) {
-            if (! array_key_exists('disponible', $data)) return true;
+            if (! array_key_exists('disponible', $data)) {
+                return true;
+            }
             $disp = $t->carga_actual < $t->capacidad_maxima;
+
             return $data['disponible'] ? $disp : ! $disp;
-        })->map(fn($t) => [
+        })->map(fn ($t) => [
             'tutor_id' => $t->id,
             'user_id' => $t->user_id,
             'nombre_completo' => trim($t->user->nombres.' '.$t->user->apellidos),
@@ -56,12 +71,11 @@ class TutorController extends Controller
             'capacidad_maxima' => $t->capacidad_maxima,
             'carga_actual' => $t->carga_actual,
             'disponible' => $t->carga_actual < $t->capacidad_maxima,
-            'horarios' => $t->horarios->map(fn($h) => [
+            'horarios' => $t->horarios->map(fn ($h) => [
                 'dia_semana' => (int) $h->dia_semana,
                 'hora_inicio' => substr($h->hora_inicio, 0, 5),
                 'hora_fin' => substr($h->hora_fin, 0, 5),
             ])->values(),
-            // El estado de la cuenta es un dato administrativo: solo lo recibe Bienestar.
             ...($esBienestar ? ['estado_cuenta' => $t->user->estado_cuenta?->value] : []),
         ])->values();
 
@@ -91,18 +105,12 @@ class TutorController extends Controller
             throw ValidationException::withMessages(['escuela_id' => ['El tutor académico requiere escuela.']]);
         }
 
-        // Si no se configura un horario, todo tutor nuevo recibe el horario
-        // institucional por defecto (lunes a viernes, mañana y tarde).
-        $horarios = $data['horarios'] ?? [];
-        if ($horarios === []) {
-            $horarios = $this->horariosPorDefecto();
-        }
-        $this->assertHorariosCoherentes($horarios);
+        $this->assertHorariosCoherentes($data['horarios'] ?? []);
 
         $plainToken = Str::random(64);
         $hours = (int) config('tutoria.activacion_expiracion_horas', 24);
 
-        $tutor = DB::transaction(function () use ($data, $plainToken, $hours, $horarios) {
+        $tutor = DB::transaction(function () use ($data, $plainToken, $hours) {
             $user = User::create([
                 'nombres' => $data['nombres'],
                 'apellidos' => $data['apellidos'],
@@ -124,7 +132,7 @@ class TutorController extends Controller
                 'activo' => true,
             ]);
 
-            foreach ($horarios as $h) {
+            foreach (($data['horarios'] ?? []) as $h) {
                 HorarioTutor::create([
                     'tutor_id' => $tutor->id,
                     'dia_semana' => $h['dia_semana'],
@@ -136,28 +144,13 @@ class TutorController extends Controller
 
             $url = rtrim(config('app.url'), '/').'/activar-cuenta?token='.$plainToken;
             $user->notify(new ActivarCuentaNotification($url, $hours));
+
             return $tutor;
         });
 
         $this->audit->log($request->user()->id, 'tutor.creado', 'tutores', $tutor->id, ['email' => $data['email']], $request);
+
         return $this->ok(['tutor_id' => $tutor->id, 'estado_cuenta' => 'pendiente_activacion'], 'Tutor creado. Activación enviada.', 201);
-    }
-
-    private function horariosPorDefecto(): array
-    {
-        $horarios = [];
-
-        foreach (config('tutoria.horario_tutor_por_defecto.dias', [1, 2, 3, 4, 5]) as $dia) {
-            foreach (config('tutoria.horario_tutor_por_defecto.bloques', []) as $bloque) {
-                $horarios[] = [
-                    'dia_semana' => (int) $dia,
-                    'hora_inicio' => $bloque['hora_inicio'],
-                    'hora_fin' => $bloque['hora_fin'],
-                ];
-            }
-        }
-
-        return $horarios;
     }
 
     private function assertHorariosCoherentes(array $horarios): void
@@ -176,22 +169,29 @@ class TutorController extends Controller
             }
             $validos[] = $h;
         }
-        if ($errores) throw ValidationException::withMessages($errores);
+        if ($errores) {
+            throw ValidationException::withMessages($errores);
+        }
     }
 
     public function asignaciones(Request $request)
     {
         $user = $request->user();
-        $query = \App\Models\AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela', 'tutor.user'])->where('estado', 'activa');
+        $query = AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela', 'tutor.user'])->where('estado', 'activa');
         if (($user->rol?->value ?? $user->rol) === RolUsuario::TUTOR->value) {
             $query->where('tutor_id', $user->tutor?->id);
         }
-        if ($request->filled('semestre')) $query->where('semestre', $request->string('semestre'));
-        if ($request->filled('escuela_id')) $query->whereHas('estudiante', fn($q) => $q->where('escuela_id', $request->integer('escuela_id')));
+        if ($request->filled('semestre')) {
+            $query->where('semestre', $request->string('semestre'));
+        }
+        if ($request->filled('escuela_id')) {
+            $query->whereHas('estudiante', fn ($q) => $q->where('escuela_id', $request->integer('escuela_id')));
+        }
 
         $asignaciones = $query->get()->map(function ($a) {
-            $eval = \App\Models\EvaluacionRiesgo::where('estudiante_id', $a->estudiante_id)->latest()->first();
-            $carga = \App\Models\AsignacionTutoria::where('tutor_id', $a->tutor_id)->where('estado', 'activa')->count();
+            $eval = EvaluacionRiesgo::where('estudiante_id', $a->estudiante_id)->latest()->first();
+            $carga = AsignacionTutoria::where('tutor_id', $a->tutor_id)->where('estado', 'activa')->count();
+
             return [
                 'asignacion_id' => $a->id,
                 'estudiante' => [
@@ -214,7 +214,7 @@ class TutorController extends Controller
         return $this->ok(['asignaciones' => $asignaciones]);
     }
 
-    public function reasignar(Request $request, \App\Models\AsignacionTutoria $asignacion)
+    public function reasignar(Request $request, AsignacionTutoria $asignacion)
     {
         $data = $request->validate([
             'nuevo_tutor_id' => ['required', 'integer', 'exists:tutores,id'],
@@ -222,24 +222,25 @@ class TutorController extends Controller
         ]);
 
         $nuevo = Tutor::findOrFail($data['nuevo_tutor_id']);
-        if (! $nuevo->activo) return $this->fail('Tutor inactivo.', [], 422);
+        if (! $nuevo->activo) {
+            return $this->fail('Tutor inactivo.', [], 422);
+        }
         if ($nuevo->tipo_especialista !== TipoEspecialista::ACADEMICO) {
             throw ValidationException::withMessages(['nuevo_tutor_id' => ['El nuevo tutor debe ser académico.']]);
         }
 
         $nueva = DB::transaction(function () use ($asignacion, $nuevo, $data) {
-            // Se relee con bloqueo para no dejar dos asignaciones activas del mismo estudiante.
-            $asignacion = \App\Models\AsignacionTutoria::whereKey($asignacion->id)->lockForUpdate()->firstOrFail();
+            $asignacion = AsignacionTutoria::whereKey($asignacion->id)->lockForUpdate()->firstOrFail();
             if ($asignacion->estado !== EstadoAsignacion::ACTIVA) {
                 throw ValidationException::withMessages(['asignacion' => ['Solo se puede reasignar una asignación activa.']]);
             }
-            // El bloqueo evita que dos reasignaciones simultáneas superen el cupo.
             $nuevo = Tutor::whereKey($nuevo->id)->lockForUpdate()->firstOrFail();
             if ($nuevo->asignaciones()->where('estado', 'activa')->count() >= $nuevo->capacidad_maxima) {
                 throw ValidationException::withMessages(['nuevo_tutor_id' => ['El tutor no tiene cupo disponible.']]);
             }
             $asignacion->update(['estado' => 'reasignada', 'motivo_reasignacion' => $data['motivo_reasignacion']]);
-            return \App\Models\AsignacionTutoria::create([
+
+            return AsignacionTutoria::create([
                 'estudiante_id' => $asignacion->estudiante_id,
                 'tutor_id' => $nuevo->id,
                 'semestre' => $asignacion->semestre,
@@ -250,6 +251,7 @@ class TutorController extends Controller
         });
 
         $this->audit->log($request->user()->id, 'asignacion.reasignada', 'asignaciones_tutoria', $nueva->id, $data, $request);
+
         return $this->ok(['asignacion_id' => $nueva->id, 'estado' => 'activa'], 'Reasignación completada.');
     }
 
@@ -264,26 +266,35 @@ class TutorController extends Controller
         }
 
         $tipo = $tutor?->tipo_especialista?->value ?? $tutor?->tipo_especialista;
-        $estudiantes = collect();
 
         if ($rol === RolUsuario::TUTOR->value && $tipo === TipoEspecialista::PSICOLOGO->value) {
-            $ids = \App\Models\Cita::where('tutor_id', $tutor->id)
+            $ids = Cita::where('tutor_id', $tutor->id)
                 ->where('tipo_cita', 'psicologica')
-                ->pluck('estudiante_id')->unique();
-            $estudiantes = \App\Models\Estudiante::with('user', 'escuela')->whereIn('id', $ids)->get();
+                ->pluck('estudiante_id')
+                ->unique();
+            $estudiantes = Estudiante::with('user', 'escuela')->whereIn('id', $ids)->get();
         } else {
-            $query = \App\Models\AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela'])->where('estado', 'activa');
-            if ($rol === RolUsuario::TUTOR->value) $query->where('tutor_id', $tutor?->id);
+            $query = AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela'])->where('estado', 'activa');
+            if ($rol === RolUsuario::TUTOR->value) {
+                $query->where('tutor_id', $tutor?->id);
+            }
             $estudiantes = $query->get()->pluck('estudiante')->filter()->unique('id')->values();
         }
 
         $mapped = $estudiantes->map(function ($est) use ($tipo, $tutor) {
-            $eval = \App\Models\EvaluacionRiesgo::where('estudiante_id', $est->id)->latest()->first();
-            $sesionQuery = \App\Models\SesionTutoria::where('estudiante_id', $est->id);
-            if ($tutor) $sesionQuery->where('tutor_id', $tutor->id);
-            if ($tipo === TipoEspecialista::PSICOLOGO->value) $sesionQuery->where('tipo_atencion', 'psicologica');
-            if ($tipo === TipoEspecialista::ACADEMICO->value) $sesionQuery->where('tipo_atencion', 'academica');
+            $eval = EvaluacionRiesgo::where('estudiante_id', $est->id)->latest()->first();
+            $sesionQuery = SesionTutoria::where('estudiante_id', $est->id);
+            if ($tutor) {
+                $sesionQuery->where('tutor_id', $tutor->id);
+            }
+            if ($tipo === TipoEspecialista::PSICOLOGO->value) {
+                $sesionQuery->where('tipo_atencion', 'psicologica');
+            }
+            if ($tipo === TipoEspecialista::ACADEMICO->value) {
+                $sesionQuery->where('tipo_atencion', 'academica');
+            }
             $ultima = (clone $sesionQuery)->latest('fecha_sesion')->first();
+
             return [
                 'estudiante_id' => $est->id,
                 'codigo_estudiante' => $est->codigo_estudiante,
@@ -293,10 +304,15 @@ class TutorController extends Controller
                 'nivel_riesgo' => $eval?->nivel_riesgo?->value ?? $eval?->nivel_riesgo,
                 'ultima_sesion' => $ultima?->fecha_sesion?->toDateString(),
             ];
-        })->filter(fn($e) => ! $request->filled('nivel_riesgo') || $e['nivel_riesgo'] === $request->input('nivel_riesgo'))->values();
+        })->filter(fn ($e) => ! $request->filled('nivel_riesgo') || $e['nivel_riesgo'] === $request->input('nivel_riesgo'))->values();
 
-        $sesionesMesQuery = \App\Models\SesionTutoria::whereIn('estudiante_id', $mapped->pluck('estudiante_id'))->whereMonth('fecha_sesion', now()->month)->whereYear('fecha_sesion', now()->year);
-        if ($tutor) $sesionesMesQuery->where('tutor_id', $tutor->id);
+        $sesionesMesQuery = SesionTutoria::whereIn('estudiante_id', $mapped->pluck('estudiante_id'))
+            ->whereMonth('fecha_sesion', now()->month)
+            ->whereYear('fecha_sesion', now()->year);
+        if ($tutor) {
+            $sesionesMesQuery->where('tutor_id', $tutor->id);
+        }
+
         $kpis = [
             'total_asignados' => $mapped->count(),
             'riesgo_alto' => $mapped->where('nivel_riesgo', 'alto')->count(),
@@ -312,100 +328,53 @@ class TutorController extends Controller
         $data = $request->validate([
             'estudiante_id' => ['required', 'integer', 'exists:estudiantes,id'],
             'cita_id' => ['nullable', 'integer', 'exists:citas,id'],
-            'fecha_sesion' => ['required', 'date'],
-            'resultado' => ['nullable', Rule::in([ResultadoSesion::ASISTIO->value, ResultadoSesion::NO_ASISTIO->value])],
-            'observaciones' => ['nullable', 'string'],
-            'compromisos' => ['nullable', 'string'],
+            'fecha_sesion' => ['required', 'date', 'before_or_equal:today'],
+            'observaciones' => ['required', 'string', 'max:3000'],
+            'compromisos' => ['nullable', 'string', 'max:1500'],
         ]);
-
-        $resultado = $data['resultado'] ?? ResultadoSesion::ASISTIO->value;
-        if ($resultado === ResultadoSesion::ASISTIO->value && trim((string) ($data['observaciones'] ?? '')) === '') {
-            throw ValidationException::withMessages(['observaciones' => ['Escribe las observaciones.']]);
-        }
 
         $user = $request->user();
         $tutor = $user->tutor;
-        if (! $tutor) return $this->fail('Usuario no es tutor.', [], 403);
-
-        $tipoEspecialista = $tutor->tipo_especialista?->value ?? $tutor->tipo_especialista;
-        $tipoAtencion = $tipoEspecialista === TipoEspecialista::PSICOLOGO->value ? 'psicologica' : 'academica';
-        $confidencial = $tipoEspecialista === TipoEspecialista::PSICOLOGO->value;
-
-        if ($tipoEspecialista === TipoEspecialista::ACADEMICO->value) {
-            $asignacion = \App\Models\AsignacionTutoria::where('estudiante_id', $data['estudiante_id'])->where('tutor_id', $tutor->id)->where('estado', 'activa')->first();
-            if (! $asignacion) return $this->fail('Estudiante no asignado a este tutor.', [], 403);
-        } else {
-            $asignacion = \App\Models\AsignacionTutoria::where('estudiante_id', $data['estudiante_id'])->where('tutor_id', $tutor->id)->where('estado', 'activa')->first();
-            $tuvoCita = \App\Models\Cita::where('estudiante_id', $data['estudiante_id'])->where('tutor_id', $tutor->id)->where('tipo_cita', 'psicologica')->exists();
-            if (! $asignacion && ! $tuvoCita) return $this->fail('El psicólogo solo puede registrar sesiones de estudiantes con cita psicológica con él.', [], 403);
+        if (! $tutor) {
+            return $this->fail('Usuario no es tutor.', [], 403);
         }
 
-        $sesion = DB::transaction(function () use ($data, $tutor, $asignacion, $tipoAtencion, $confidencial, $resultado) {
-            $cita = empty($data['cita_id']) ? null : $this->citaPorCompletar((int) $data['cita_id'], $tutor->id, (int) $data['estudiante_id']);
-            $noAsistio = $resultado === ResultadoSesion::NO_ASISTIO->value;
-
-            $sesion = \App\Models\SesionTutoria::create([
-                'asignacion_id' => $asignacion?->id,
-                'cita_id' => $cita?->id,
-                'tutor_id' => $tutor->id,
-                'estudiante_id' => $data['estudiante_id'],
-                'tipo_atencion' => $tipoAtencion,
-                'fecha_sesion' => $data['fecha_sesion'],
-                'resultado' => $resultado,
-                'observaciones' => $noAsistio ? 'No asistió' : trim($data['observaciones']),
-                'compromisos' => $noAsistio ? null : ($data['compromisos'] ?? null),
-                'es_confidencial' => $confidencial,
-            ]);
-            $cita?->update(['estado' => EstadoCita::COMPLETADA]);
-
-            return $sesion;
-        });
-
-        $this->audit->log($user->id, 'sesion.registrada', 'sesiones_tutoria', $sesion->id, ['tipo' => $tipoAtencion, 'resultado' => $resultado], $request);
-        return $this->ok(['sesion_id' => $sesion->id, 'tipo_atencion' => $tipoAtencion, 'resultado' => $resultado, 'es_confidencial' => $confidencial], $resultado === ResultadoSesion::NO_ASISTIO->value ? 'No asistencia registrada.' : 'Sesión registrada.', 201);
-    }
-
-    private function citaPorCompletar(int $citaId, int $tutorId, int $estudianteId): \App\Models\Cita
-    {
-        $cita = \App\Models\Cita::lockForUpdate()->findOrFail($citaId);
-        if ($cita->tutor_id !== $tutorId || $cita->estudiante_id !== $estudianteId) {
-            throw ValidationException::withMessages(['cita_id' => ['La cita no corresponde a este tutor y estudiante.']]);
+        $resultado = $this->seguimiento->registrarSesion($tutor, $data);
+        if (! $resultado['ok']) {
+            return $this->fail($resultado['mensaje'], [], 403);
         }
-        if (! in_array($cita->estado, [EstadoCita::CONFIRMADA, EstadoCita::REPROGRAMADA], true)) {
-            throw ValidationException::withMessages(['cita_id' => ['La cita está cancelada o ya fue completada.']]);
-        }
-        if (now()->lt($cita->inicio())) {
-            throw ValidationException::withMessages(['cita_id' => ['La cita aún no ha comenzado.']]);
-        }
-        return $cita;
+
+        $this->audit->log(
+            $user->id,
+            'sesion.registrada',
+            'sesiones_tutoria',
+            $resultado['sesion']->id,
+            ['tipo' => $resultado['tipo_atencion'], 'confidencial' => $resultado['es_confidencial']],
+            $request
+        );
+
+        return $this->ok([
+            'sesion_id' => $resultado['sesion']->id,
+            'tipo_atencion' => $resultado['tipo_atencion'],
+            'es_confidencial' => $resultado['es_confidencial'],
+        ], 'Sesión registrada.', 201);
     }
 
     public function historialSesiones(Request $request)
     {
         $data = $request->validate(['estudiante_id' => ['required', 'integer', 'exists:estudiantes,id']]);
         $user = $request->user();
-        $tutor = $user->tutor;
-        $query = \App\Models\SesionTutoria::with('estudiante.user')->where('estudiante_id', $data['estudiante_id']);
-        if ($tutor) {
-            $tipo = $tutor->tipo_especialista?->value ?? $tutor->tipo_especialista;
-            $query->where('tutor_id', $tutor->id);
-            if ($tipo === 'psicologo') $query->where('tipo_atencion', 'psicologica');
-            else $query->where('tipo_atencion', 'academica');
-        }
-        $historial = $query->orderByDesc('fecha_sesion')->get()->map(function ($s) {
-            $resultado = $s->resultado?->value ?? $s->resultado;
-            $noAsistio = $resultado === ResultadoSesion::NO_ASISTIO->value;
+        $historial = $this->seguimiento->consultarHistorial($user->tutor, (int) $data['estudiante_id']);
 
-            return [
-                'sesion_id' => $s->id,
-                'fecha_sesion' => $s->fecha_sesion->toDateString(),
-                'codigo_estudiante' => $s->estudiante->codigo_estudiante,
-                'tipo_atencion' => $s->tipo_atencion?->value ?? $s->tipo_atencion,
-                'resultado' => $resultado,
-                'observaciones' => $noAsistio ? null : $s->observaciones,
-                'compromisos' => $noAsistio ? null : $s->compromisos,
-            ];
-        });
+        $this->audit->log(
+            $user->id,
+            'sesion.historial.consultado',
+            'estudiantes',
+            (int) $data['estudiante_id'],
+            ['registros' => $historial->count()],
+            $request
+        );
+
         return $this->ok(['historial' => $historial]);
     }
 }

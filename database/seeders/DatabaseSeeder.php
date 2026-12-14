@@ -17,9 +17,10 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(EscuelaProfesionalSeeder::class);
-
-        $escuela = EscuelaProfesional::where('codigo_escuela', 'SIS')->firstOrFail();
+        $escuela = EscuelaProfesional::firstOrCreate(
+            ['codigo_escuela' => 'SIS'],
+            ['facultad' => 'Ingeniería Estadística e Informática', 'nombre' => 'Ingeniería de Sistemas']
+        );
 
         $admin = User::updateOrCreate(['email' => 'bienestar@unap.edu.pe'], [
             'codigo_institucional' => 'ADM001',

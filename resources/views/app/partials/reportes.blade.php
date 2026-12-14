@@ -1,16 +1,25 @@
 {{-- Solo agregados: aquí no se muestra ningún dato individual ni clínico. --}}
 <div x-data="reportes" class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-        <h1 class="text-2xl font-bold">{{ $titulo }}</h1>
-        <label class="text-sm">
-            <span class="etiqueta">Semestre</span>
-            <select class="campo" x-model="semestre" @change="cargar()">
-                <option value="">Todos</option>
-                <template x-for="opcion in semestres" :key="opcion">
-                    <option :value="opcion" x-text="opcion"></option>
-                </template>
-            </select>
-        </label>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-[#0F2A4A]">{{ $titulo }}</h1>
+            <p class="text-sm text-slate-600">Consolidado institucional por facultad y escuela profesional (RF06).</p>
+        </div>
+
+        <div class="no-imprimir flex flex-wrap items-end gap-3">
+            <label class="text-sm">
+                <span class="etiqueta">Semestre</span>
+                <select class="campo" x-model="semestre" @change="cargar()">
+                    <option value="">Todos</option>
+                    <template x-for="opcion in semestres" :key="opcion">
+                        <option :value="opcion" x-text="opcion"></option>
+                    </template>
+                </select>
+            </label>
+            <button type="button" class="boton-secundario" @click="exportarCsv()" :disabled="exportando || !hayDatos"
+                    x-text="exportando ? 'Exportando…' : '⬇ Exportar CSV'">⬇ Exportar CSV</button>
+            <button type="button" class="boton-primario" @click="imprimirPdf()" :disabled="!hayDatos">🖨 Imprimir / PDF</button>
+        </div>
     </div>
 
     <x-skeleton x-show="cargando" />
@@ -22,12 +31,11 @@
 
     <template x-if="!cargando && !error && kpis">
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {{-- Con «Todos», un estudiante cuenta una vez por cada semestre. --}}
-            <x-stat-card titulo="Total evaluados" titulo-dinamico="semestre ? 'Total evaluados' : 'Evaluaciones'" valor="$formato.numero(kpis.total_evaluados)" />
-            <x-stat-card titulo="En riesgo medio o alto" titulo-dinamico="semestre ? 'En riesgo medio o alto' : 'Evaluaciones en riesgo'" valor="$formato.numero(kpis.total_en_riesgo)" />
-            <x-stat-card titulo="Porcentaje de riesgo" valor="$formato.porcentaje(kpis.porcentaje_riesgo)" />
-            <x-stat-card titulo="Citas atendidas" valor="$formato.numero(kpis.citas_atendidas)" />
-            <x-stat-card titulo="Cobertura tutorial" valor="$formato.porcentaje(kpis.tasa_cobertura_tutorial)" />
+            <x-stat-card titulo="Total evaluados" titulo-dinamico="semestre ? 'Total evaluados' : 'Evaluaciones'" valor="$formato.numero(kpis.total_evaluados)" acento="navy" />
+            <x-stat-card titulo="En riesgo medio o alto" titulo-dinamico="semestre ? 'En riesgo medio o alto' : 'Evaluaciones en riesgo'" valor="$formato.numero(kpis.total_en_riesgo)" acento="rose" />
+            <x-stat-card titulo="Porcentaje de riesgo" valor="$formato.porcentaje(kpis.porcentaje_riesgo)" acento="gold" />
+            <x-stat-card titulo="Citas atendidas" valor="$formato.numero(kpis.citas_atendidas)" acento="royal" />
+            <x-stat-card titulo="Cobertura tutorial" valor="$formato.porcentaje(kpis.tasa_cobertura_tutorial)" acento="emerald" />
         </div>
     </template>
 
@@ -54,8 +62,8 @@
             </div>
         </x-card>
 
-        <p class="text-sm text-slate-600">
-            Indicadores, gráficos y tablas usan la carga completada más reciente de cada escuela y semestre. El riesgo bajo solo existe como conteo agregado, porque esos estudiantes no generan cuenta.
+        <p class="text-xs text-slate-500">
+            Indicadores, gráficos y tablas usan la carga completada más reciente de cada escuela y semestre. El riesgo bajo solo existe como conteo agregado.
             <span x-show="!semestre">Con «Todos» se suman los semestres: un estudiante cuenta una vez en cada uno.</span>
         </p>
     </div>
