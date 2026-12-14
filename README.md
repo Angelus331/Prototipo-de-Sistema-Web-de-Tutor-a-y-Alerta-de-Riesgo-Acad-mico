@@ -81,9 +81,14 @@ SESSION_DRIVER=database
 SESSION_SECURE_COOKIE=true
 CACHE_STORE=database
 QUEUE_CONNECTION=sync
-MAIL_MAILER=log
+MAIL_MAILER=smtp
+MAIL_HOST=mailpit.railway.internal
+MAIL_PORT=1025
+MAIL_FROM_ADDRESS=no-reply@unap.edu.pe
 SEED_DEMO=true
 ```
+
+Para una demo sin proveedor externo, agrega un servicio `axllent/mailpit` en el mismo proyecto y protege su UI con `MP_UI_AUTH`. La aplicación envía los OTP a `mailpit.railway.internal:1025` y el buzón se consulta desde el dominio público de Mailpit. Para correo real, reemplaza `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` y `MAIL_PASSWORD` por los del proveedor SMTP.
 
 Agrega el plugin PostgreSQL, define `RAILWAY_TOKEN` o ejecuta `railway login`, y despliega con `railway up`. El archivo `railway.json` configura el build por Dockerfile y el healthcheck `/up`. Si el contenedor no está expuesto directamente, configura `TRUSTED_PROXIES` con las IPs del proxy de la plataforma; evita `*` cuando sea posible.
 
