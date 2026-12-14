@@ -64,6 +64,16 @@ class AutenticacionTest extends TestCase
         $this->iniciarSesion($user)->assertUnprocessable()->assertJsonMissingPath('data.estado_cuenta');
     }
 
+    public function test_el_login_normaliza_el_correo_a_minusculas(): void
+    {
+        $this->usuario(RolUsuario::ESTUDIANTE, ['email' => 'Tutor.Mayus@unap.edu.pe']);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'tutor.mayus@unap.edu.pe',
+            'password' => 'password',
+        ])->assertOk()->assertJsonPath('data.requiere_mfa', true);
+    }
+
     public function test_credenciales_invalidas_no_marcan_cuenta_pendiente(): void
     {
         $this->iniciarSesion($this->usuario(RolUsuario::ESTUDIANTE), 'incorrecta')

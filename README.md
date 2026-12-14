@@ -64,6 +64,29 @@ Contraseña general para cuentas demo: `Unap2026*`
 
 *(En entorno local, los códigos OTP y alertas por correo pueden consultarse en Mailpit `http://127.0.0.1:8025` o en `storage/logs/laravel.log` según `MAIL_MAILER`).*
 
+## Despliegue con Docker / Railway
+
+El `Dockerfile` usa una etapa de Node para compilar Vite y sirve la aplicación con Apache en producción. El arranque genera `APP_KEY` solo si no existe, ejecuta migraciones, siembra el catálogo de escuelas y, opcionalmente, los datos demo con `SEED_DEMO=true`.
+
+Variables mínimas en Railway:
+
+```env
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:...
+APP_URL=https://tu-dominio.up.railway.app
+DB_CONNECTION=pgsql
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+MAIL_MAILER=log
+SEED_DEMO=true
+```
+
+Agrega el plugin PostgreSQL, define `RAILWAY_TOKEN` o ejecuta `railway login`, y despliega con `railway up`. El archivo `railway.json` configura el build por Dockerfile y el healthcheck `/up`. Si el contenedor no está expuesto directamente, configura `TRUSTED_PROXIES` con las IPs del proxy de la plataforma; evita `*` cuando sea posible.
+
 ## Ejecución de pruebas automatizadas
 
 ```bash

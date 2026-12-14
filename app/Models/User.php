@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EstadoCuenta;
 use App\Enums\RolUsuario;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -21,6 +22,13 @@ class User extends Authenticatable
     ];
 
     protected $hidden = ['password', 'remember_token', 'otp_codigo_hash', 'activation_token_hash'];
+
+    protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value) => $value === null ? null : strtolower(trim($value)),
+        );
+    }
 
     protected function casts(): array
     {

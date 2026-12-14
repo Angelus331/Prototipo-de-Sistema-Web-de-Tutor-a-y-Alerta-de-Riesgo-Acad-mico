@@ -3,40 +3,90 @@
 namespace App\Services;
 
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class CargaMasivaService
 {
     public function parseCsvString(string $content): array
     {
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
-        $lines = preg_split('/\r\n|\r|\n/', trim($content));
-        if (! $lines || count($lines) < 2) {
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
+        if (trim($content) === '') {
             return [];
         }
 
-        $headerLine = array_shift($lines);
-        $delimitador = substr_count($headerLine, ';') > substr_count($headerLine, ',') ? ';' : ',';
+        $delimitador = $this->detectarDelimitador($content);
+        $stream = fopen('php://temp', 'r+');
+        if ($stream === false) {
+            return [];
+        }
+        fwrite($stream, $content);
+        rewind($stream);
 
-        $header = str_getcsv($headerLine, $delimitador);
+        $header = fgetcsv($stream, 0, $delimitador, '"', '');
+        if ($header === false || $this->filaVacia($header)) {
+            fclose($stream);
+
+            return [];
+        }
+
         $header = array_map(
             fn ($h) => Str::snake(trim(mb_strtolower($this->limpiarTexto($h) ?? ''))),
             $header
         );
 
-        $rows = [];
-        foreach ($lines as $line) {
-            if (trim($line) === '') {
+        $vistos = [];
+        foreach ($header as $columna) {
+            if ($columna === '') {
                 continue;
             }
-            $values = str_getcsv($line, $delimitador);
+            if (isset($vistos[$columna])) {
+                fclose($stream);
+                throw ValidationException::withMessages([
+                    'archivo_csv' => ["La cabecera CSV contiene la columna duplicada '{$columna}'."],
+                ]);
+            }
+            $vistos[$columna] = true;
+        }
+
+        $rows = [];
+        while (($values = fgetcsv($stream, 0, $delimitador, '"', '')) !== false) {
+            if ($this->filaVacia($values)) {
+                continue;
+            }
+
             $row = [];
             foreach ($header as $i => $key) {
-                $row[$key] = isset($values[$i]) ? $this->limpiarTexto($values[$i]) : null;
+                if ($key === '') {
+                    continue;
+                }
+                $row[$key] = $this->limpiarTexto($values[$i] ?? null);
             }
             $rows[] = $row;
         }
+        fclose($stream);
 
         return $rows;
+    }
+
+    private function detectarDelimitador(string $content): string
+    {
+        $primeraLinea = strtok($content, "\r\n");
+        if ($primeraLinea === false) {
+            return ',';
+        }
+
+        return substr_count($primeraLinea, ';') > substr_count($primeraLinea, ',') ? ';' : ',';
+    }
+
+    private function filaVacia(array $valores): bool
+    {
+        foreach ($valores as $valor) {
+            if ($valor !== null && trim((string) $valor) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function validarFila(array $row): ?string

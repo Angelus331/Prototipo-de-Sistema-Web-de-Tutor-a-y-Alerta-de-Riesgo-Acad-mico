@@ -17,6 +17,7 @@ class EnsureRole
         if (! in_array($user->rol?->value ?? $user->rol, $roles, true)) {
             return response()->json(['ok' => false, 'mensaje' => 'No autorizado.', 'data' => [], 'errores' => []], 403);
         }
+
         return $next($request);
     }
 }

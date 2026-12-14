@@ -168,6 +168,29 @@ class CitaTest extends TestCase
         $this->assertSame(0, Cita::count());
     }
 
+    public function test_no_se_agenda_ni_reprograma_en_una_hora_pasada(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 15:00', 'America/Lima'));
+        $tutor = $this->tutor();
+        $this->horario($tutor, '2026-12-07', '08:00', '18:00');
+        $estudiante = $this->estudiante();
+        Sanctum::actingAs($estudiante->user);
+
+        $this->postJson('/api/citas', [
+            'tutor_id' => $tutor->id, 'tipo_cita' => 'academica', 'fecha' => '2026-12-07',
+            'hora_inicio' => '09:00', 'hora_fin' => '09:30',
+        ])->assertUnprocessable()->assertJsonStructure(['errores' => ['hora_inicio']]);
+
+        $cita = $this->cita($estudiante, $tutor, [
+            'fecha' => '2026-12-07', 'hora_inicio' => '16:00', 'hora_fin' => '16:30',
+        ]);
+        $this->patchJson("/api/citas/{$cita->id}/reprogramar", [
+            'fecha' => '2026-12-07', 'hora_inicio' => '10:00', 'hora_fin' => '10:30',
+        ])->assertUnprocessable()->assertJsonStructure(['errores' => ['hora_inicio']]);
+
+        $this->assertSame(1, Cita::count());
+    }
+
     public function test_se_agenda_para_hoy_de_noche_en_hora_de_lima(): void
     {
         $this->travelTo(Carbon::parse('2026-12-07 20:00', 'America/Lima'));

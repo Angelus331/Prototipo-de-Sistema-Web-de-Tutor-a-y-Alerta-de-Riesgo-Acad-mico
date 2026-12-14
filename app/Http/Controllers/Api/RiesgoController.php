@@ -146,7 +146,7 @@ class RiesgoController extends Controller
 
                 try {
                     $resultado = DB::transaction(function () use ($row, $escuela, $data, $riesgo, $nota, $asis, $carga) {
-                        $email = strtolower($row['email']);
+                        $email = strtolower(trim((string) $row['email']));
                         $user = User::where('email', $email)->first();
                         $cuentaCreada = false;
                         $activacionEnviada = false;
@@ -168,7 +168,10 @@ class RiesgoController extends Controller
                                 'activation_token_expira_en' => now()->addHours($hours),
                             ]);
                             $cuentaCreada = true;
-                            $user->notify(new ActivarCuentaNotification(rtrim(config('app.url'), '/').'/activar-cuenta?token='.$plainToken, $hours));
+                            DB::afterCommit(function () use ($user, $plainToken, $hours) {
+                                $url = rtrim(config('app.url'), '/').'/activar-cuenta?token='.$plainToken;
+                                $user->notify(new ActivarCuentaNotification($url, $hours));
+                            });
                             $activacionEnviada = true;
                         }
 

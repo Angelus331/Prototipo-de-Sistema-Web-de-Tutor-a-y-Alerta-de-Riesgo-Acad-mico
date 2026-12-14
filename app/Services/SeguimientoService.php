@@ -10,6 +10,7 @@ use App\Models\SesionTutoria;
 use App\Models\Tutor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class SeguimientoService
@@ -74,25 +75,25 @@ class SeguimientoService
         ];
     }
 
-    public function consultarHistorial(?Tutor $tutor, int $estudianteId): Collection
+    public function consultarHistorial(Tutor $tutor, int $estudianteId): Collection
     {
-        $query = SesionTutoria::with('estudiante.user')->where('estudiante_id', $estudianteId);
+        $tipo = $tutor->tipo_especialista?->value ?? $tutor->tipo_especialista;
+        $query = SesionTutoria::with('estudiante.user')
+            ->where('estudiante_id', $estudianteId)
+            ->where('tutor_id', $tutor->id)
+            ->where('tipo_atencion', $tipo === TipoEspecialista::PSICOLOGO->value ? 'psicologica' : 'academica');
 
-        if ($tutor) {
-            $tipo = $tutor->tipo_especialista?->value ?? $tutor->tipo_especialista;
-            $query->where('tutor_id', $tutor->id);
-            $query->where('tipo_atencion', $tipo === TipoEspecialista::PSICOLOGO->value ? 'psicologica' : 'academica');
-        }
-
-        return $query->orderByDesc('fecha_sesion')->get()->map(fn ($s) => [
-            'sesion_id' => $s->id,
-            'fecha_sesion' => $s->fecha_sesion->toDateString(),
-            'codigo_estudiante' => $s->estudiante->codigo_estudiante,
-            'tipo_atencion' => $s->tipo_atencion?->value ?? $s->tipo_atencion,
-            'es_confidencial' => (bool) $s->es_confidencial,
-            'observaciones' => $s->observaciones,
-            'compromisos' => $s->compromisos,
-        ]);
+        return $query->orderByDesc('fecha_sesion')->get()
+            ->filter(fn ($sesion) => Gate::forUser($tutor->user)->allows('view', $sesion))
+            ->map(fn ($s) => [
+                'sesion_id' => $s->id,
+                'fecha_sesion' => $s->fecha_sesion->toDateString(),
+                'codigo_estudiante' => $s->estudiante->codigo_estudiante,
+                'tipo_atencion' => $s->tipo_atencion?->value ?? $s->tipo_atencion,
+                'es_confidencial' => (bool) $s->es_confidencial,
+                'observaciones' => $s->observaciones,
+                'compromisos' => $s->compromisos,
+            ])->values();
     }
 
     private function citaPorCompletar(int $citaId, int $tutorId, int $estudianteId): Cita

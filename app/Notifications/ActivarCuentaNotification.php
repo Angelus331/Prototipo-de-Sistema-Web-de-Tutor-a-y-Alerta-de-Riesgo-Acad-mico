@@ -13,7 +13,10 @@ class ActivarCuentaNotification extends Notification implements ShouldQueue
 
     public function __construct(public string $url, public int $hours) {}
 
-    public function via(object $notifiable): array { return ['mail']; }
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
 
     public function toMail(object $notifiable): MailMessage
     {

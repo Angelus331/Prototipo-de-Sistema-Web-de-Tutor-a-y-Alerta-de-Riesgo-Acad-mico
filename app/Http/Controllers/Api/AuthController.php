@@ -33,7 +33,7 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $user = User::where('email', strtolower(trim((string) $data['email'])))->first();
 
         if ($user && $this->security->estaBloqueado($user)) {
             $this->audit->log($user->id, 'auth.login.bloqueado', 'users', $user->id, ['motivo' => 'bloqueo_vigente'], $request);
@@ -197,7 +197,7 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $user = User::where('email', strtolower($data['email']))->first();
+        $user = User::where('email', strtolower(trim((string) $data['email'])))->first();
         if (! $user) {
             return $this->fail('Usuario no encontrado.', [], 404);
         }

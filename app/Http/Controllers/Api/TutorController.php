@@ -10,7 +10,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AsignacionTutoria;
 use App\Models\Cita;
 use App\Models\Estudiante;
-use App\Models\EvaluacionRiesgo;
 use App\Models\HorarioTutor;
 use App\Models\SesionTutoria;
 use App\Models\Tutor;
@@ -84,6 +83,8 @@ class TutorController extends Controller
 
     public function store(Request $request)
     {
+        $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
+
         $data = $request->validate([
             'nombres' => ['required', 'string', 'max:100'],
             'apellidos' => ['required', 'string', 'max:100'],
@@ -142,8 +143,10 @@ class TutorController extends Controller
                 ]);
             }
 
-            $url = rtrim(config('app.url'), '/').'/activar-cuenta?token='.$plainToken;
-            $user->notify(new ActivarCuentaNotification($url, $hours));
+            DB::afterCommit(function () use ($user, $plainToken, $hours) {
+                $url = rtrim(config('app.url'), '/').'/activar-cuenta?token='.$plainToken;
+                $user->notify(new ActivarCuentaNotification($url, $hours));
+            });
 
             return $tutor;
         });
@@ -160,6 +163,7 @@ class TutorController extends Controller
         foreach ($horarios as $i => $h) {
             if ($h['hora_fin'] <= $h['hora_inicio']) {
                 $errores["horarios.{$i}.hora_fin"] = ['La hora de fin debe ser posterior a la de inicio.'];
+
                 continue;
             }
             foreach ($validos as $otro) {
@@ -177,7 +181,13 @@ class TutorController extends Controller
     public function asignaciones(Request $request)
     {
         $user = $request->user();
-        $query = AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela', 'tutor.user'])->where('estado', 'activa');
+        $query = AsignacionTutoria::with([
+            'estudiante.user',
+            'estudiante.escuela',
+            'estudiante.ultimaEvaluacion',
+            'tutor' => fn ($q) => $q->withCount(['asignaciones as carga_actual' => fn ($count) => $count->where('estado', 'activa')]),
+            'tutor.user',
+        ])->where('estado', 'activa');
         if (($user->rol?->value ?? $user->rol) === RolUsuario::TUTOR->value) {
             $query->where('tutor_id', $user->tutor?->id);
         }
@@ -189,8 +199,8 @@ class TutorController extends Controller
         }
 
         $asignaciones = $query->get()->map(function ($a) {
-            $eval = EvaluacionRiesgo::where('estudiante_id', $a->estudiante_id)->latest()->first();
-            $carga = AsignacionTutoria::where('tutor_id', $a->tutor_id)->where('estado', 'activa')->count();
+            $eval = $a->estudiante->ultimaEvaluacion;
+            $carga = (int) ($a->tutor->carga_actual ?? 0);
 
             return [
                 'asignacion_id' => $a->id,
@@ -272,9 +282,9 @@ class TutorController extends Controller
                 ->where('tipo_cita', 'psicologica')
                 ->pluck('estudiante_id')
                 ->unique();
-            $estudiantes = Estudiante::with('user', 'escuela')->whereIn('id', $ids)->get();
+            $estudiantes = Estudiante::with('user', 'escuela', 'ultimaEvaluacion')->whereIn('id', $ids)->get();
         } else {
-            $query = AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela'])->where('estado', 'activa');
+            $query = AsignacionTutoria::with(['estudiante.user', 'estudiante.escuela', 'estudiante.ultimaEvaluacion'])->where('estado', 'activa');
             if ($rol === RolUsuario::TUTOR->value) {
                 $query->where('tutor_id', $tutor?->id);
             }
@@ -282,7 +292,7 @@ class TutorController extends Controller
         }
 
         $mapped = $estudiantes->map(function ($est) use ($tipo, $tutor) {
-            $eval = EvaluacionRiesgo::where('estudiante_id', $est->id)->latest()->first();
+            $eval = $est->ultimaEvaluacion;
             $sesionQuery = SesionTutoria::where('estudiante_id', $est->id);
             if ($tutor) {
                 $sesionQuery->where('tutor_id', $tutor->id);
@@ -364,7 +374,12 @@ class TutorController extends Controller
     {
         $data = $request->validate(['estudiante_id' => ['required', 'integer', 'exists:estudiantes,id']]);
         $user = $request->user();
-        $historial = $this->seguimiento->consultarHistorial($user->tutor, (int) $data['estudiante_id']);
+        $tutor = $user->tutor;
+        if (! $tutor) {
+            return $this->fail('Usuario no es tutor.', [], 403);
+        }
+
+        $historial = $this->seguimiento->consultarHistorial($tutor, (int) $data['estudiante_id']);
 
         $this->audit->log(
             $user->id,

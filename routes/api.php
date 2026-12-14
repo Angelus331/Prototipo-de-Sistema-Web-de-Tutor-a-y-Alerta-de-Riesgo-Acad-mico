@@ -24,7 +24,7 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-Route::post('/simulador/calcular', [SimuladorController::class, 'calcular']);
+Route::post('/simulador/calcular', [SimuladorController::class, 'calcular'])->middleware('throttle:30,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/notificaciones', [NotificacionController::class, 'index']);

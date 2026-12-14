@@ -17,10 +17,9 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $escuela = EscuelaProfesional::firstOrCreate(
-            ['codigo_escuela' => 'SIS'],
-            ['facultad' => 'Ingeniería Estadística e Informática', 'nombre' => 'Ingeniería de Sistemas']
-        );
+        $this->call(EscuelaProfesionalSeeder::class);
+
+        $escuela = EscuelaProfesional::where('codigo_escuela', 'SIS')->firstOrFail();
 
         $admin = User::updateOrCreate(['email' => 'bienestar@unap.edu.pe'], [
             'codigo_institucional' => 'ADM001',
@@ -40,7 +39,7 @@ class DatabaseSeeder extends Seeder
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
         $tutor = Tutor::updateOrCreate(['user_id' => $tutorUser->id], [
-            'escuela_id' => $escuela->id, 'tipo_especialista' => TipoEspecialista::ACADEMICO, 'capacidad_maxima' => 15, 'activo' => true
+            'escuela_id' => $escuela->id, 'tipo_especialista' => TipoEspecialista::ACADEMICO, 'capacidad_maxima' => 15, 'activo' => true,
         ]);
 
         $psicoUser = User::updateOrCreate(['email' => 'psicologo@unap.edu.pe'], [
@@ -52,7 +51,7 @@ class DatabaseSeeder extends Seeder
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
         $psicologo = Tutor::updateOrCreate(['user_id' => $psicoUser->id], [
-            'escuela_id' => null, 'tipo_especialista' => TipoEspecialista::PSICOLOGO, 'capacidad_maxima' => 20, 'activo' => true
+            'escuela_id' => null, 'tipo_especialista' => TipoEspecialista::PSICOLOGO, 'capacidad_maxima' => 20, 'activo' => true,
         ]);
 
         $this->horarios($tutor);
@@ -67,7 +66,7 @@ class DatabaseSeeder extends Seeder
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
         Estudiante::updateOrCreate(['codigo_estudiante' => '202089'], [
-            'user_id' => $estUser->id, 'escuela_id' => $escuela->id, 'semestre_actual' => '2026-II'
+            'user_id' => $estUser->id, 'escuela_id' => $escuela->id, 'semestre_actual' => '2026-II',
         ]);
 
         User::updateOrCreate(['email' => 'autoridad@unap.edu.pe'], [

@@ -51,6 +51,23 @@ class ConfiguracionTest extends TestCase
             ->assertJsonPath('data.configuraciones.nota_umbral_critico', 8);
     }
 
+    public function test_rechaza_umbrales_criticos_mayores_que_los_de_riesgo(): void
+    {
+        $this->actuarComo(RolUsuario::BIENESTAR);
+
+        $this->putJson('/api/admin/configuraciones', [
+            'nota_umbral_riesgo' => 10,
+            'nota_umbral_critico' => 12,
+            'asistencia_umbral_riesgo' => 80,
+            'asistencia_umbral_critico' => 90,
+        ])->assertUnprocessable()->assertJsonStructure([
+            'errores' => ['nota_umbral_critico', 'asistencia_umbral_critico'],
+        ]);
+
+        $this->assertDatabaseMissing('configuraciones_sistema', ['clave' => 'nota_umbral_riesgo']);
+        $this->assertDatabaseMissing('configuraciones_sistema', ['clave' => 'asistencia_umbral_riesgo']);
+    }
+
     public function test_el_calculo_de_riesgo_usa_el_umbral_guardado(): void
     {
         $this->assertSame(NivelRiesgo::BAJO, app(RiskService::class)->calcular(12, 90)['nivel_riesgo']);
