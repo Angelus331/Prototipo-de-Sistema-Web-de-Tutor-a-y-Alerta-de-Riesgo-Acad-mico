@@ -30,6 +30,14 @@ class AutenticacionTest extends TestCase
         return $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => $password]);
     }
 
+    public function test_la_pagina_de_login_se_renderiza(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('Acceso institucional')
+            ->assertSee('Iniciar sesión');
+    }
+
     private function prepararOtp(User $user): array
     {
         $user->forceFill(['otp_codigo_hash' => Hash::make('123456'), 'otp_expira_en' => now()->addMinutes(10)])->save();
