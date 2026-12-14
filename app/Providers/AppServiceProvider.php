@@ -23,5 +23,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // EnviarAlertaRiesgoListener se registra automáticamente por auto-discovery de Laravel 12.
         Gate::policy(SesionTutoria::class, SesionTutoriaPolicy::class);
+        if (config('app.env') === 'production') {
+        \Illuminate\Support\Facades\URL::forceScheme('https');
+    }
     }
 }

@@ -1,19 +1,9 @@
 @extends('layouts.guest', ['titulo' => 'Iniciar sesión'])
 
 @section('contenido')
-    <div x-data="authLogin" class="mx-auto max-w-md">
-        <x-card>
-            <div class="mb-6">
-                <span class="grid size-11 place-items-center rounded-xl bg-sky-950 font-serif text-lg font-bold text-white" aria-hidden="true">U</span>
-                <p class="mt-4 text-[11px] font-semibold tracking-[0.18em] text-sky-800 uppercase">Acceso institucional</p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight" x-text="paso === 'otp' ? 'Verifica tu identidad' : 'Iniciar sesión'">Iniciar sesión</h1>
-                <p class="mt-2 text-sm text-slate-600" x-show="paso === 'credenciales'">Ingresa con tu correo institucional para acceder a tu panel de tutoría.</p>
-            </div>
-
-            <p class="alerta-exito mb-4" role="status" x-show="aviso" x-cloak x-text="aviso"></p>
-            <p class="alerta-error mb-4" role="alert" x-show="error" x-cloak x-text="error"></p>
-
-            <form x-show="paso === 'credenciales'" @submit.prevent="iniciarSesion()" class="space-y-4">
+    <div x-data="authLogin" class="mx-auto max-w-4xl">
+        <div class="grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-2">
+            <div class="flex flex-col justify-between bg-[#0F2A4A] p-6 text-white sm:p-8">
                 <div>
                     <span class="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-amber-300">Acceso seguro con MFA (OTP)</span>
                     <h2 class="mt-4 text-2xl font-extrabold leading-tight">Portal Institucional de Tutoría UNAP</h2>
@@ -41,6 +31,7 @@
                         <label for="email" class="etiqueta">Correo institucional</label>
                         <input id="email" type="email" autocomplete="email" required placeholder="usuario@unap.edu.pe" class="campo" x-model="email" @input="cuentaPendiente = false"
                                :aria-invalid="Boolean(errores.email)">
+                        <x-form-error campo="email" />
                     </div>
                     <div>
                         <label for="password" class="etiqueta">Contraseña</label>
