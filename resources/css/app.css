@@ -8,6 +8,7 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif: Georgia, 'Times New Roman', serif;
 }
 
 [x-cloak] {
@@ -15,6 +16,10 @@
 }
 
 @layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
     :focus-visible {
         outline: 2px solid var(--color-sky-600);
         outline-offset: 2px;
@@ -22,6 +27,17 @@
 
     button:not(:disabled) {
         cursor: pointer;
+    }
+
+    ::selection {
+        background-color: var(--color-sky-200);
+        color: var(--color-sky-950);
+    }
+
+    input,
+    select,
+    textarea {
+        accent-color: var(--color-sky-800);
     }
 }
 
@@ -32,35 +48,35 @@
 
 @layer components {
     .boton-primario {
-        @apply boton bg-sky-800 text-white hover:bg-sky-900;
+        @apply boton bg-sky-900 text-white shadow-sm hover:bg-sky-950 active:translate-y-px;
     }
 
     .boton-secundario {
-        @apply boton bg-white text-slate-800 ring-1 ring-slate-300 ring-inset hover:bg-slate-100;
+        @apply boton bg-white text-slate-800 shadow-sm ring-1 ring-slate-300 ring-inset hover:bg-slate-50 hover:ring-slate-400 active:translate-y-px;
     }
 
     .enlace {
-        @apply font-medium text-sky-800 underline underline-offset-2 hover:text-sky-950;
+        @apply font-semibold text-sky-800 underline decoration-sky-300 decoration-1 underline-offset-4 hover:text-sky-950 hover:decoration-sky-600;
     }
 
     .etiqueta {
-        @apply mb-1 block text-sm font-medium text-slate-700;
+        @apply mb-1.5 block text-sm font-semibold text-slate-700;
     }
 
     .campo {
-        @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm aria-invalid:border-rose-500;
+        @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-sky-700 focus:ring-2 focus:ring-sky-100 focus:outline-none aria-invalid:border-rose-500 aria-invalid:ring-2 aria-invalid:ring-rose-100 disabled:bg-slate-100 disabled:text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-sky-900 hover:file:bg-sky-100;
     }
 
     .alerta-error {
-        @apply rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800;
+        @apply rounded-xl border border-rose-200 border-l-4 border-l-rose-500 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-sm;
     }
 
     .alerta-exito {
-        @apply rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800;
+        @apply rounded-xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-sm;
     }
 
     .alerta-aviso {
-        @apply rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900;
+        @apply rounded-xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm;
     }
 
     .tabla {
@@ -68,14 +84,23 @@
     }
 
     .tabla th {
-        @apply border-b border-slate-200 px-3 py-2 font-semibold whitespace-nowrap text-slate-600;
+        @apply border-b border-slate-200 bg-slate-50/80 px-3 py-3 text-xs font-semibold tracking-wider whitespace-nowrap text-slate-500 uppercase;
     }
 
     .tabla td {
-        @apply border-b border-slate-100 px-3 py-2 align-top;
+        @apply border-b border-slate-100 px-3 py-3.5 align-top text-slate-700;
+    }
+
+    .tabla tbody tr {
+        @apply transition-colors hover:bg-sky-50/50;
     }
 
     .tabla caption {
         @apply sr-only;
     }
+}
+
+/* Encabezados de las pantallas internas, sin tocar las portadas públicas. */
+.app-main h1 {
+    @apply font-serif text-3xl font-bold tracking-tight text-slate-950;
 }
