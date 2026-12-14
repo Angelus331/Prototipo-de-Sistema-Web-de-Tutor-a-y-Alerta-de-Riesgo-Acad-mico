@@ -18,7 +18,10 @@ class CargaMasivaService
         $delimitador = substr_count($headerLine, ';') > substr_count($headerLine, ',') ? ';' : ',';
 
         $header = str_getcsv($headerLine, $delimitador);
-        $header = array_map(fn ($h) => Str::snake(trim(mb_strtolower($h))), $header);
+        $header = array_map(
+            fn ($h) => Str::snake(trim(mb_strtolower($this->limpiarTexto($h) ?? ''))),
+            $header
+        );
 
         $rows = [];
         foreach ($lines as $line) {
@@ -28,7 +31,7 @@ class CargaMasivaService
             $values = str_getcsv($line, $delimitador);
             $row = [];
             foreach ($header as $i => $key) {
-                $row[$key] = isset($values[$i]) ? trim($values[$i]) : null;
+                $row[$key] = isset($values[$i]) ? $this->limpiarTexto($values[$i]) : null;
             }
             $rows[] = $row;
         }
@@ -44,8 +47,30 @@ class CargaMasivaService
         ];
 
         foreach ($requeridos as $campo) {
-            if (! isset($row[$campo]) || $row[$campo] === '') {
+            if (! isset($row[$campo]) || trim((string) $row[$campo]) === '') {
                 return "Falta campo {$campo}.";
+            }
+        }
+
+        $maximos = [
+            'codigo_estudiante' => 6,
+            'nombres' => 100,
+            'apellidos' => 100,
+            'email' => 150,
+            'escuela_codigo' => 10,
+        ];
+        foreach ($maximos as $campo => $maximo) {
+            if (mb_strlen((string) $row[$campo]) > $maximo) {
+                return "El campo {$campo} excede {$maximo} caracteres.";
+            }
+        }
+
+        foreach ($requeridos as $campo) {
+            if (preg_match('/[\x00-\x1F\x7F]/', (string) $row[$campo])) {
+                return 'El campo contiene caracteres de control no permitidos.';
+            }
+            if (preg_match('/^[=+\-@]/', ltrim((string) $row[$campo]))) {
+                return 'Valor potencialmente inseguro en CSV.';
             }
         }
 
@@ -54,7 +79,8 @@ class CargaMasivaService
         }
 
         $domain = config('tutoria.email_domain', 'unap.edu.pe');
-        if (! str_ends_with(strtolower((string) $row['email']), '@'.$domain)) {
+        $email = strtolower((string) $row['email']);
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! str_ends_with($email, '@'.$domain)) {
             return "Email debe ser @{$domain}.";
         }
 
@@ -69,17 +95,22 @@ class CargaMasivaService
             return 'Asistencia fuera de rango (0-100).';
         }
 
-        foreach (['codigo_estudiante', 'nombres', 'apellidos', 'email', 'escuela_codigo'] as $campo) {
-            if (preg_match('/^[=+\-@]/', (string) $row[$campo])) {
-                return 'Valor potencialmente inseguro en CSV.';
-            }
-        }
-
         return null;
     }
 
     public function normalizarDecimal(string|float|int $valor): float
     {
         return (float) str_replace(',', '.', trim((string) $valor));
+    }
+
+    private function limpiarTexto(?string $valor): ?string
+    {
+        if ($valor === null) {
+            return null;
+        }
+
+        $valor = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $valor) ?? $valor;
+
+        return trim($valor);
     }
 }

@@ -79,8 +79,8 @@ class RiesgoController extends Controller
     {
         $data = $request->validate([
             'semestre' => ['required', 'string', 'max:10'],
-            'archivo_csv' => ['nullable', 'file', 'mimes:csv,txt'],
-            'csv_texto' => ['nullable', 'string'],
+            'archivo_csv' => ['nullable', 'file', 'mimes:csv,txt', 'max:2048'],
+            'csv_texto' => ['nullable', 'string', 'max:2000000'],
         ]);
         if (! $request->hasFile('archivo_csv') && empty($data['csv_texto'])) {
             return $this->fail('Debe enviar archivo_csv o csv_texto (formato CSV).', [], 422);
@@ -121,12 +121,14 @@ class RiesgoController extends Controller
                 $err = $this->cargaService->validarFila($row);
                 if ($err) {
                     $this->rechazar($resumen, $rechazados, $fila, $row, $err);
+
                     continue;
                 }
 
                 $escuela = EscuelaProfesional::where('codigo_escuela', $row['escuela_codigo'])->first();
                 if (! $escuela) {
                     $this->rechazar($resumen, $rechazados, $fila, $row, 'Escuela no encontrada.');
+
                     continue;
                 }
 
@@ -138,6 +140,7 @@ class RiesgoController extends Controller
                 if ($nivel === NivelRiesgo::BAJO->value) {
                     $this->contar($resumen, $resumenEscuelas, $escuela, $nivel);
                     $resumen['total_aprobados_omitidos']++;
+
                     continue;
                 }
 
@@ -202,6 +205,7 @@ class RiesgoController extends Controller
                         throw $e;
                     }
                     $this->rechazar($resumen, $rechazados, $fila, $row, $motivo);
+
                     continue;
                 }
 

@@ -118,4 +118,85 @@ class AutenticacionTest extends TestCase
 
         $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.tipo_especialista', null);
     }
+
+    public function test_bloquea_el_login_tras_cinco_intentos_y_permite_reintentar_al_expirar(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE);
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->iniciarSesion($user, 'incorrecta')->assertUnprocessable();
+        }
+
+        $this->iniciarSesion($user, 'incorrecta')
+            ->assertStatus(429)
+            ->assertHeader('Retry-After');
+
+        $user->refresh();
+        $this->assertSame(5, (int) $user->intentos_fallidos);
+        $this->assertNotNull($user->bloqueado_hasta);
+        $this->assertDatabaseHas('auditoria_eventos', [
+            'accion' => 'auth.login.bloqueado',
+            'user_id' => $user->id,
+        ]);
+        $this->assertDatabaseHas('notificaciones_sistema', [
+            'user_id' => $user->id,
+            'tipo' => 'seguridad_login',
+        ]);
+
+        $this->iniciarSesion($user)->assertStatus(429);
+
+        $this->travel(16)->minutes();
+
+        $this->iniciarSesion($user)->assertOk();
+        $user->refresh();
+        $this->assertSame(0, (int) $user->intentos_fallidos);
+        $this->assertNull($user->bloqueado_hasta);
+        Notification::assertSentTo($user, OtpCodeNotification::class);
+    }
+
+    public function test_bloquea_el_otp_tras_cinco_codigos_invalidos(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE);
+        $payload = $this->prepararOtp($user);
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->postJson('/api/auth/verificar-otp', [
+                ...$payload,
+                'codigo_otp' => '000000',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/auth/verificar-otp', [
+            ...$payload,
+            'codigo_otp' => '000000',
+        ])->assertStatus(429)->assertHeader('Retry-After');
+
+        $user->refresh();
+        $this->assertSame(5, (int) $user->otp_intentos);
+        $this->assertNotNull($user->otp_bloqueado_hasta);
+        $this->assertDatabaseHas('auditoria_eventos', [
+            'accion' => 'auth.otp.bloqueado',
+            'user_id' => $user->id,
+        ]);
+        $this->assertDatabaseHas('notificaciones_sistema', [
+            'user_id' => $user->id,
+            'tipo' => 'seguridad_otp',
+        ]);
+
+        $this->postJson('/api/auth/verificar-otp', $payload)->assertStatus(429);
+        $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_el_limite_por_ip_frena_intentos_contra_correos_inexistentes(): void
+    {
+        $datos = ['email' => 'noexiste@unap.edu.pe', 'password' => 'incorrecta'];
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/auth/login', $datos)->assertUnprocessable();
+        }
+
+        $this->postJson('/api/auth/login', $datos)
+            ->assertStatus(429)
+            ->assertJsonPath('mensaje', 'Demasiadas solicitudes. Intente nuevamente más tarde.');
+    }
 }

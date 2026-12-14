@@ -9,9 +9,22 @@ La lógica de los laboratorios del proyecto se encuentra fragmentada e integrada
 - **Contratos (`app/Contracts/`):** `INotificacion`, `IAsignacionTutor`.
 - **Servicios (`app/Services/`):** `CargaMasivaService`, `RiskService`, `AsignacionService`, `NotificacionService`, `CitaService`, `SeguimientoService`, `ReporteService`, `AuditService`.
 - **Patrón Observer (`app/Events/`, `app/Listeners/`):** `RiesgoCriticoDetectado` → `EnviarAlertaRiesgoListener`.
-- **Seguridad y Confidencialidad (`RNF02`):** autenticación MFA con código OTP de 6 dígitos, cifrado `encrypted` en observaciones y compromisos de `SesionTutoria`, `SesionTutoriaPolicy`, limitación de intentos (`throttle`) y visor de auditoría para Bienestar (`/bienestar/auditoria`).
+- **Seguridad y Confidencialidad (`RNF02`):** autenticación MFA con OTP, cifrado `encrypted` en observaciones/compromisos de `SesionTutoria`, `SesionTutoriaPolicy`, bloqueo temporal de login/OTP, límites por correo/IP, auditoría con redacción de datos sensibles y visor para Bienestar (`/bienestar/auditoria`).
 - **Identidad visual (Modelo A — Institucional Moderno UNAP):** paleta azul marino (`#0F2A4A`) con acentos en azul royal (`#1D4ED8`) y dorado institucional (`#D97706`), bandeja interactiva de notificaciones en el topbar, carga CSV Drag & Drop con descarga de plantilla, simulador con barra umbral en `11.0` y reapertura de escenarios, notas psicológicas con difuminado/revelado y exportación de reportes a CSV/PDF.
 - **Respaldo histórico de laboratorios:** los scripts originales de laboratorio se archivan sin tildes en `docs/laboratorios/`.
+
+## Controles de seguridad implementados
+
+- **Validación y sanitización:** el CSV se limpia de BOM/caracteres de control, se limitan longitudes, se valida el correo institucional y se rechazan fórmulas (`=`, `+`, `-`, `@`) para evitar inyección CSV.
+- **Auditoría y trazabilidad:** `AuditService` registra acción, entidad, usuario e IP; los detalles pasan por un redactor que oculta contraseñas, tokens, OTP y enmascara correos.
+- **Fuerza bruta y abuso:** límites por minuto para login, OTP y activación; tras 5 fallos se aplica un bloqueo temporal de 15 minutos, se audita el evento y se genera una notificación interna.
+- **Datos sensibles y secretos:** sesiones cifradas, logs con redacción automática, variables sensibles fuera de Git y comando para revocar tokens/OTP/activaciones:
+
+```bash
+php artisan security:rotate-tokens
+```
+
+En producción configure `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y use HTTPS.
 
 ## Requisitos
 
