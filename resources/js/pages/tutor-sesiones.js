@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { horaActual, hoy } from '../utils/format';
+import { hoy } from '../utils/format';
 import { historialSesiones } from '../utils/sesiones';
 import { admiteSesion, validarSesion } from '../utils/validation';
 import { porPrioridad } from './tutor-estudiantes';
@@ -9,7 +9,7 @@ const PASOS = ['Estudiante y cita', 'Contenido', 'Revisión'];
 const CAMPOS_POR_PASO = { 1: ['estudiante_id', 'cita_id'], 2: ['fecha_sesion', 'observaciones', 'compromisos'] };
 
 // No se envían `tipo_atencion` ni `es_confidencial`: el backend los deriva del especialista.
-const sesionNueva = () => ({ estudiante_id: '', cita_id: '', fecha_sesion: hoy(), resultado: 'asistio', observaciones: '', compromisos: '' });
+const sesionNueva = () => ({ estudiante_id: '', cita_id: '', fecha_sesion: hoy(), observaciones: '', compromisos: '' });
 
 export default () => ({
     ...historialSesiones(),
@@ -34,7 +34,7 @@ export default () => ({
     citasDisponibles() {
         const id = Number(this.formulario.estudiante_id);
 
-        return this.citas.filter((cita) => cita.estudiante?.id === id && admiteSesion(cita, { hoy: this.hoy, ahora: horaActual() }));
+        return this.citas.filter((cita) => cita.estudiante?.id === id && admiteSesion(cita, this.hoy));
     },
 
     citaElegida() {
@@ -143,7 +143,6 @@ export default () => ({
         this.errores = {};
 
         const datos = { ...this.formulario };
-        const noAsistio = datos.resultado === 'no_asistio';
 
         try {
             await api('/tutor/sesiones', {
@@ -152,13 +151,12 @@ export default () => ({
                     estudiante_id: Number(datos.estudiante_id),
                     cita_id: datos.cita_id ? Number(datos.cita_id) : null,
                     fecha_sesion: datos.fecha_sesion,
-                    resultado: datos.resultado,
-                    observaciones: noAsistio ? null : datos.observaciones.trim(),
-                    compromisos: noAsistio ? null : (datos.compromisos.trim() || null),
+                    observaciones: datos.observaciones.trim(),
+                    compromisos: datos.compromisos.trim() || null,
                 },
             });
 
-            this.$store.toast.success(noAsistio ? 'No asistencia registrada.' : 'Sesión registrada.');
+            this.$store.toast.success('Sesión registrada.');
             this.formulario = { ...sesionNueva(), estudiante_id: datos.estudiante_id };
             this.irA(1);
             this.cargarHistorial(Number(datos.estudiante_id));

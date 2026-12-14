@@ -2,15 +2,25 @@ import { api } from '../api';
 
 /**
  * Estado y acciones del historial de sesiones, para combinar con un componente.
- * Las observaciones se mantienen solo en memoria: nunca se guardan en el navegador.
+ * Las observaciones confidenciales se ocultan visualmente hasta pulsar "Revelar nota".
  */
 export const historialSesiones = () => ({
     historial: [],
+    reveladas: {},
     cargandoHistorial: false,
     errorHistorial: '',
     consultaHistorial: 0,
     estudianteHistorial: null,
     filtrosHistorial: { desde: '', hasta: '', texto: '' },
+
+    estaRevelada(sesion) {
+        if (sesion.tipo_atencion !== 'psicologica') return true;
+        return Boolean(this.reveladas[sesion.sesion_id]);
+    },
+
+    alternarRevelado(sesionId) {
+        this.reveladas[sesionId] = !this.reveladas[sesionId];
+    },
 
     historialVisible() {
         const { desde, hasta } = this.filtrosHistorial;
@@ -20,7 +30,7 @@ export const historialSesiones = () => ({
             (sesion) =>
                 (!desde || sesion.fecha_sesion >= desde) &&
                 (!hasta || sesion.fecha_sesion <= hasta) &&
-                (!texto || `${sesion.resultado === 'no_asistio' ? 'No asistió' : ''} ${sesion.observaciones ?? ''} ${sesion.compromisos ?? ''}`.toLowerCase().includes(texto)),
+                (!texto || `${sesion.observaciones} ${sesion.compromisos ?? ''}`.toLowerCase().includes(texto)),
         );
     },
 
@@ -28,6 +38,7 @@ export const historialSesiones = () => ({
         const consulta = ++this.consultaHistorial;
         this.estudianteHistorial = estudianteId || null;
         this.historial = [];
+        this.reveladas = {};
         this.errorHistorial = '';
         this.cargandoHistorial = Boolean(estudianteId);
 

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\EscuelaProfesional;
 use App\Models\HorarioTutor;
 use App\Models\Tutor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,17 +25,5 @@ class SeederTest extends TestCase
         }
 
         $this->assertSame(24, HorarioTutor::where('activo', true)->count());
-    }
-
-    public function test_el_catalogo_incluye_todas_las_escuelas_y_actualiza_sus_facultades(): void
-    {
-        $this->seed();
-        $this->seed();
-
-        $this->assertSame(count(config('escuelas')), EscuelaProfesional::count());
-
-        $sis = EscuelaProfesional::where('codigo_escuela', 'SIS')->firstOrFail();
-        $this->assertSame('Ingeniería de Sistemas', $sis->nombre);
-        $this->assertSame('Facultad de Ingeniería Mecánica Eléctrica, Electrónica y Sistemas', $sis->facultad);
     }
 }

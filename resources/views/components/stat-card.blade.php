@@ -1,4 +1,4 @@
-@props(['titulo' => '', 'valor', 'tituloDinamico' => null])
+@props(['titulo' => '', 'valor', 'tituloDinamico' => null, 'acento' => 'navy'])
 
 {{-- `valor` y `tituloDinamico` son expresiones de Alpine. --}}
 <div {{ $attributes->class('relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm') }}>

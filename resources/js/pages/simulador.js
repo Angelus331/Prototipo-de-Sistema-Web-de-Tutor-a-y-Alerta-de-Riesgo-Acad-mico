@@ -3,9 +3,9 @@ import { estaVacio, pesosCompletos, sumaPesos, validarSimulacion } from '../util
 
 let siguienteId = 0;
 
-const unidad = (nombre, peso) => ({ id: ++siguienteId, nombre, peso, nota: '' });
+const unidad = (nombre, peso, nota = '') => ({ id: ++siguienteId, nombre, peso, nota });
 
-// La página pública solo calcula; el estudiante autenticado además guarda y consulta su historial.
+// La página pública solo calcula; el estudiante autenticado además guarda y reabre su historial.
 export default ({ autenticado = false } = {}) => ({
     autenticado,
     historial: [],
@@ -20,7 +20,6 @@ export default ({ autenticado = false } = {}) => ({
     cargando: false,
 
     init() {
-        // Un resultado deja de ser válido en cuanto cambian los datos.
         this.$watch('unidades', () => (this.resultado = null));
 
         if (this.autenticado) this.cargarHistorial();
@@ -39,10 +38,39 @@ export default ({ autenticado = false } = {}) => ({
         }
     },
 
+    reabrir(item) {
+        if (!Array.isArray(item.unidades) || !item.unidades.length) {
+            this.$store.toast.error('Este escenario no tiene unidades detalladas para reabrir.');
+            return;
+        }
+
+        this.nombreCurso = item.nombre_curso;
+        this.unidades = item.unidades.map((u) =>
+            unidad(u.nombre, u.peso, u.nota === null || u.nota === undefined ? '' : u.nota),
+        );
+        this.resultado = null;
+        this.errores = {};
+        this.error = '';
+        this.$store.toast.success(`Escenario «${item.nombre_curso}» cargado en el simulador.`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+
     textoNotaMinima(nota) {
         if (nota === null) return '—';
 
         return nota <= 0 ? 'Ya asegurada' : this.$formato.numero(nota, 2);
+    },
+
+    get porcentajeBarra() {
+        const valor = Number(this.resultado?.promedio_actual_ponderado ?? 0);
+        return Math.max(0, Math.min(100, (valor / 20) * 100));
+    },
+
+    get colorBarra() {
+        const estado = this.resultado?.estado_proyeccion;
+        if (estado === 'aprobado') return 'bg-emerald-600';
+        if (estado === 'en_riesgo') return 'bg-amber-500';
+        return 'bg-rose-600';
     },
 
     get suma() {
@@ -105,7 +133,6 @@ export default ({ autenticado = false } = {}) => ({
                 body: {
                     nombre_curso: this.nombreCurso.trim(),
                     guardar_escenario: this.autenticado && guardar,
-                    // La clave `nota` debe enviarse siempre, aunque esté vacía.
                     unidades: this.unidades.map((u) => ({
                         nombre: u.nombre.trim(),
                         peso: Number(u.peso),

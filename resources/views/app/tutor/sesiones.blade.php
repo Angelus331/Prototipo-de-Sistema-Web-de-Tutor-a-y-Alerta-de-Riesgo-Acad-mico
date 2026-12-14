@@ -61,37 +61,19 @@
 
                     <div x-show="paso === 2" class="space-y-4">
                         <h3 class="sr-only" tabindex="-1" x-ref="titulo2">Paso 2: contenido de la sesión</h3>
-                        <fieldset>
-                            <legend class="etiqueta">Resultado</legend>
-                            <div class="flex flex-wrap gap-5">
-                                <label class="inline-flex items-center gap-2 text-sm">
-                                    <input type="radio" value="asistio" x-model="formulario.resultado">
-                                    Asistió
-                                </label>
-                                <label class="inline-flex items-center gap-2 text-sm">
-                                    <input type="radio" value="no_asistio" x-model="formulario.resultado">
-                                    No asistió
-                                </label>
-                            </div>
-                        </fieldset>
-
-                        <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" x-show="formulario.resultado === 'no_asistio'">
-                            Se registrará la cita como “No asistió”. No necesitas completar observaciones ni compromisos.
-                        </p>
-
-                        <div class="sm:max-w-xs" x-show="formulario.resultado === 'asistio'">
+                        <div class="sm:max-w-xs">
                             <label for="fecha_sesion" class="etiqueta">Fecha de la sesión</label>
                             <input id="fecha_sesion" type="date" class="campo" :max="hoy" x-model="formulario.fecha_sesion"
                                    :aria-invalid="Boolean(errores.fecha_sesion)" aria-describedby="error-fecha_sesion">
                             <x-form-error campo="fecha_sesion" />
                         </div>
-                        <div x-show="formulario.resultado === 'asistio'">
+                        <div>
                             <label for="observaciones" class="etiqueta">Observaciones</label>
                             <textarea id="observaciones" rows="5" class="campo" autocomplete="off" x-model="formulario.observaciones"
                                       :aria-invalid="Boolean(errores.observaciones)" aria-describedby="error-observaciones"></textarea>
                             <x-form-error campo="observaciones" />
                         </div>
-                        <div x-show="formulario.resultado === 'asistio'">
+                        <div>
                             <label for="compromisos" class="etiqueta">Compromisos (opcional)</label>
                             <textarea id="compromisos" rows="3" class="campo" autocomplete="off" x-model="formulario.compromisos"
                                       :aria-invalid="Boolean(errores.compromisos)" aria-describedby="error-compromisos"></textarea>
@@ -105,9 +87,8 @@
                             <div><dt class="text-slate-600">Estudiante</dt><dd class="font-medium" x-text="estudianteElegido()?.nombre_completo"></dd></div>
                             <div><dt class="text-slate-600">Cita</dt><dd class="font-medium" x-text="textoCita(citaElegida())"></dd></div>
                             <div><dt class="text-slate-600">Fecha de la sesión</dt><dd class="font-medium" x-text="$formato.fecha(formulario.fecha_sesion)"></dd></div>
-                            <div><dt class="text-slate-600">Resultado</dt><dd class="font-medium" x-text="formulario.resultado === 'no_asistio' ? 'No asistió' : 'Asistió'"></dd></div>
-                            <div class="sm:col-span-2" x-show="formulario.resultado === 'asistio'"><dt class="text-slate-600">Observaciones</dt><dd class="break-words whitespace-pre-line" x-text="formulario.observaciones"></dd></div>
-                            <div class="sm:col-span-2" x-show="formulario.resultado === 'asistio'"><dt class="text-slate-600">Compromisos</dt><dd class="break-words whitespace-pre-line" x-text="formulario.compromisos.trim() || '—'"></dd></div>
+                            <div class="sm:col-span-2"><dt class="text-slate-600">Observaciones</dt><dd class="break-words whitespace-pre-line" x-text="formulario.observaciones"></dd></div>
+                            <div class="sm:col-span-2"><dt class="text-slate-600">Compromisos</dt><dd class="break-words whitespace-pre-line" x-text="formulario.compromisos.trim() || '—'"></dd></div>
                         </dl>
                     </div>
 

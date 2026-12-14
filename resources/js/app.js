@@ -14,6 +14,7 @@ import bienestarCargaDetalle from './pages/bienestar-carga-detalle';
 import bienestarConfiguracion from './pages/bienestar-configuracion';
 import bienestarTutores from './pages/bienestar-tutores';
 import bienestarAsignaciones from './pages/bienestar-asignaciones';
+import bienestarAuditoria from './pages/bienestar-auditoria';
 import citas from './pages/citas';
 import tutorEstudiantes from './pages/tutor-estudiantes';
 import tutorEstudianteDetalle from './pages/tutor-estudiante-detalle';
@@ -40,6 +41,7 @@ Object.entries({
     bienestarConfiguracion,
     bienestarTutores,
     bienestarAsignaciones,
+    bienestarAuditoria,
     citas,
     tutorEstudiantes,
     tutorEstudianteDetalle,

@@ -12,6 +12,7 @@ Route::view('/bienestar/dashboard', 'app.bienestar.dashboard')->name('bienestar.
 Route::view('/bienestar/cargas', 'app.bienestar.cargas')->name('bienestar.cargas');
 Route::view('/bienestar/cargas/{carga}', 'app.bienestar.carga-detalle')->whereNumber('carga')->name('bienestar.cargas.detalle');
 Route::view('/bienestar/configuracion', 'app.bienestar.configuracion')->name('bienestar.configuracion');
+Route::view('/bienestar/auditoria', 'app.bienestar.auditoria')->name('bienestar.auditoria');
 
 Route::view('/bienestar/tutores', 'app.bienestar.tutores')->name('bienestar.tutores');
 Route::view('/bienestar/asignaciones', 'app.bienestar.asignaciones')->name('bienestar.asignaciones');

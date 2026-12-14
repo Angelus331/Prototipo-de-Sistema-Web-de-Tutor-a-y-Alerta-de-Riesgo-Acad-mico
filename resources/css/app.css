@@ -6,7 +6,7 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Inter', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: Georgia, 'Times New Roman', serif;
 }
@@ -21,7 +21,7 @@
     }
 
     :focus-visible {
-        outline: 2px solid var(--color-sky-600);
+        outline: 2px solid #1D4ED8;
         outline-offset: 2px;
     }
 
@@ -41,9 +41,8 @@
     }
 }
 
-/* Se declara como utilidad para poder reutilizarla con @apply. */
 @utility boton {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 @layer components {
@@ -98,6 +97,72 @@
     .tabla caption {
         @apply sr-only;
     }
+
+    .zona-drop {
+        @apply flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center transition hover:border-[#1D4ED8] hover:bg-blue-50/40;
+    }
+
+    .zona-drop.activa {
+        @apply border-[#1D4ED8] bg-blue-50/70;
+    }
+
+    .otp-casilla {
+        @apply h-12 w-11 rounded-lg border border-slate-300 bg-white text-center text-xl font-bold text-[#0F2A4A] shadow-2xs transition focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/20;
+    }
+}
+
+@media print {
+    aside,
+    header,
+    .no-imprimir {
+        display: none !important;
+    }
+
+    .lg\:pl-64 {
+        padding-left: 0 !important;
+    }
+
+    body {
+        background: #ffffff !important;
+    }
+}
+
+
+html[data-tema='bienestar'] body {
+    background-color: #F7F8F6;
+    color: #1F2937;
+}
+
+html[data-tema='bienestar'] .boton-primario {
+    background-color: #0F766E;
+}
+
+html[data-tema='bienestar'] .boton-primario:hover {
+    background-color: #115E59;
+}
+
+html[data-tema='bienestar'] .boton-acento {
+    background-color: #0284C7;
+}
+
+html[data-tema='bienestar'] .boton-acento:hover {
+    background-color: #0369A1;
+}
+
+html[data-tema='bienestar'] .enlace {
+    color: #0F766E;
+}
+
+html[data-tema='bienestar'] .enlace:hover {
+    color: #134E4A;
+}
+
+html[data-tema='bienestar'] #menu-lateral {
+    background: linear-gradient(180deg, #0F766E 0%, #0B4F4A 100%);
+}
+
+html[data-tema='bienestar'] .unap-banner {
+    background: linear-gradient(90deg, #0F766E 0%, #115E59 100%);
 }
 
 /* Encabezados de las pantallas internas, sin tocar las portadas públicas. */

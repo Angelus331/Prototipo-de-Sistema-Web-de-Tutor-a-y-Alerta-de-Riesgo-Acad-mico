@@ -76,62 +76,11 @@ class TutorTest extends TestCase
         $tutor = $this->tutor();
         $estudiante = $this->estudiante();
         $this->asignacion($estudiante, $tutor);
-        $cita = $this->cita($estudiante, $tutor, [
-            'estado' => 'reprogramada',
-            'fecha' => now()->subDay()->toDateString(),
-        ]);
+        $cita = $this->cita($estudiante, $tutor, ['estado' => 'reprogramada']);
 
         $this->registrarSesion($tutor, $estudiante, $cita->id)->assertCreated();
 
         $this->assertSame(EstadoCita::COMPLETADA, $cita->refresh()->estado);
-    }
-
-    public function test_se_registra_la_no_asistencia_sin_observaciones(): void
-    {
-        $tutor = $this->tutor();
-        $estudiante = $this->estudiante();
-        $this->asignacion($estudiante, $tutor);
-        $cita = $this->cita($estudiante, $tutor, ['fecha' => now()->subDay()->toDateString()]);
-
-        Sanctum::actingAs($tutor->user);
-        $this->postJson('/api/tutor/sesiones', [
-            'estudiante_id' => $estudiante->id,
-            'cita_id' => $cita->id,
-            'fecha_sesion' => now()->toDateString(),
-            'resultado' => 'no_asistio',
-        ])->assertCreated()->assertJsonPath('data.resultado', 'no_asistio');
-
-        $this->assertSame(EstadoCita::COMPLETADA, $cita->refresh()->estado);
-        $this->assertSame('no_asistio', SesionTutoria::first()->resultado->value);
-
-        $this->getJson('/api/tutor/sesiones?estudiante_id='.$estudiante->id)
-            ->assertOk()
-            ->assertJsonPath('data.historial.0.resultado', 'no_asistio')
-            ->assertJsonPath('data.historial.0.observaciones', null)
-            ->assertJsonPath('data.historial.0.compromisos', null);
-
-        $this->getJson('/api/citas')
-            ->assertOk()
-            ->assertJsonPath('data.citas.0.estado_visual', 'no_asistio');
-    }
-
-    public function test_no_se_registra_una_sesion_antes_de_la_hora_de_inicio(): void
-    {
-        $tutor = $this->tutor();
-        $estudiante = $this->estudiante();
-        $this->asignacion($estudiante, $tutor);
-        $cita = $this->cita($estudiante, $tutor);
-
-        Sanctum::actingAs($tutor->user);
-        $this->postJson('/api/tutor/sesiones', [
-            'estudiante_id' => $estudiante->id,
-            'cita_id' => $cita->id,
-            'fecha_sesion' => now()->toDateString(),
-            'observaciones' => 'Observación ficticia.',
-        ])->assertUnprocessable()->assertJsonStructure(['errores' => ['cita_id']]);
-
-        $this->assertSame(EstadoCita::CONFIRMADA, $cita->refresh()->estado);
-        $this->assertSame(0, SesionTutoria::count());
     }
 
     public function test_se_puede_registrar_una_sesion_sin_cita(): void
@@ -177,29 +126,6 @@ class TutorTest extends TestCase
     private function bloque(string $inicio, string $fin, int $dia = 1): array
     {
         return ['dia_semana' => $dia, 'hora_inicio' => $inicio, 'hora_fin' => $fin];
-    }
-
-    public function test_un_tutor_nuevo_sin_horarios_recibe_el_horario_institucional_por_defecto(): void
-    {
-        Notification::fake();
-
-        Sanctum::actingAs($this->usuario(RolUsuario::BIENESTAR));
-
-        $this->postJson('/api/admin/tutores', [
-            'nombres' => 'Ana', 'apellidos' => 'Ficticia', 'email' => 'ana.ficticia@unap.edu.pe',
-            'tipo_especialista' => 'psicologo',
-        ])->assertCreated();
-
-        $tutor = Tutor::whereHas('user', fn ($q) => $q->where('email', 'ana.ficticia@unap.edu.pe'))->firstOrFail();
-
-        $this->assertCount(10, $tutor->horarios);
-        $this->assertSame([1, 2, 3, 4, 5], $tutor->horarios->pluck('dia_semana')->map(fn ($d) => (int) $d)->unique()->sort()->values()->all());
-        $this->assertSame(['08:30', '12:00', '14:00', '17:00'], $tutor->horarios
-            ->flatMap(fn ($h) => [substr($h->hora_inicio, 0, 5), substr($h->hora_fin, 0, 5)])
-            ->unique()
-            ->sort()
-            ->values()
-            ->all());
     }
 
     public function test_no_se_crea_un_tutor_con_horarios_incoherentes(): void

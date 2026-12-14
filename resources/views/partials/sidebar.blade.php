@@ -1,5 +1,4 @@
 @php
-    // Solo se listan las pantallas que ya existen.
     $secciones = [
         'bienestar' => [
             ['Inicio', 'bienestar/dashboard'],
@@ -8,11 +7,23 @@
             ['Asignaciones', 'bienestar/asignaciones'],
             ['Citas', 'bienestar/citas'],
             ['Reportes', 'bienestar/reportes'],
+            ['Auditoría', 'bienestar/auditoria'],
             ['Configuración', 'bienestar/configuracion'],
         ],
-        'estudiante' => [['Inicio', 'estudiante/dashboard'], ['Mis citas', 'estudiante/citas'], ['Simulador', 'estudiante/simulador']],
-        'tutor' => [['Inicio', 'tutor/dashboard'], ['Mis estudiantes', 'tutor/estudiantes'], ['Sesiones', 'tutor/sesiones'], ['Mi agenda', 'tutor/citas']],
-        'autoridad' => [['Inicio', 'autoridad/dashboard']],
+        'estudiante' => [
+            ['Inicio', 'estudiante/dashboard'],
+            ['Mis citas', 'estudiante/citas'],
+            ['Simulador', 'estudiante/simulador'],
+        ],
+        'tutor' => [
+            ['Inicio', 'tutor/dashboard'],
+            ['Mis estudiantes', 'tutor/estudiantes'],
+            ['Sesiones', 'tutor/sesiones'],
+            ['Mi agenda', 'tutor/citas'],
+        ],
+        'autoridad' => [
+            ['Reportes institucionales', 'autoridad/dashboard'],
+        ],
     ];
 @endphp
 

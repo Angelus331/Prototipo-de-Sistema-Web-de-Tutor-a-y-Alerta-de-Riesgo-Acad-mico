@@ -2,14 +2,14 @@ import { api } from '../api';
 import { barrasRiesgo, destruirGraficos } from '../utils/charts';
 import { semestresRecientes } from '../utils/format';
 
-// Copia sin la reactividad de Alpine: sus proxies interfieren con Chart.js.
 const copiar = (filas) => filas.map((fila) => ({ ...fila }));
+const URL_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
-// Solo datos agregados: lo usan Autoridad y Bienestar.
 export default () => ({
     semestres: semestresRecientes(),
     semestre: '',
     cargando: true,
+    exportando: false,
     error: '',
     kpis: null,
     porFacultad: [],
@@ -30,6 +30,36 @@ export default () => ({
 
     total(fila) {
         return fila.bajo + fila.medio + fila.alto;
+    },
+
+    async exportarCsv() {
+        if (this.exportando) return;
+        this.exportando = true;
+        try {
+            const token = sessionStorage.getItem('tutoria_token');
+            const parametros = this.semestre ? `?${new URLSearchParams({ semestre: this.semestre })}` : '';
+            const respuesta = await fetch(`${URL_BASE}/reportes/riesgo/exportar${parametros}`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!respuesta.ok) throw new Error('No se pudo exportar el reporte.');
+
+            const blob = await respuesta.blob();
+            const url = URL.createObjectURL(blob);
+            const enlace = document.createElement('a');
+            enlace.href = url;
+            enlace.download = `reporte_riesgo_unap_${this.semestre || 'todos'}.csv`;
+            enlace.click();
+            URL.revokeObjectURL(url);
+            this.$store.toast.success('Reporte CSV descargado.');
+        } catch (error) {
+            this.$store.toast.error(error.message || 'No se pudo exportar el reporte.');
+        } finally {
+            this.exportando = false;
+        }
+    },
+
+    imprimirPdf() {
+        window.print();
     },
 
     async cargar() {
@@ -57,7 +87,6 @@ export default () => ({
         }
 
         this.cargando = false;
-        // Los lienzos deben estar visibles antes de dibujar para tomar su tamaño.
         await this.$nextTick();
 
         if (!this.hayDatos || !vigente()) return;

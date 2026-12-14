@@ -101,9 +101,9 @@
 
         <ol class="mt-6 grid gap-4 md:grid-cols-3">
             @foreach ([
-                'Detección' => 'Bienestar identifica el riesgo académico a partir de notas y asistencia.',
-                'Acompañamiento' => 'A quienes lo necesitan se les asigna un tutor de su escuela.',
-                'Seguimiento' => 'Las citas y sesiones permiten acordar compromisos y revisar el avance.',
+                'Detección temprana' => 'Bienestar procesa los reportes académicos y activa alertas inmediatas cuando las notas o asistencias caen bajo el umbral.',
+                'Asignación y citas' => 'El sistema asigna un tutor disponible y permite agendar sesiones académicas o psicológicas sin cruces de horario.',
+                'Seguimiento continuo' => 'Cada sesión registra compromisos de mejora y consolida indicadores agregados para la toma de decisiones institucional.',
             ] as $paso => $descripcion)
                 <li class="relative rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <span class="flex size-9 items-center justify-center rounded-full bg-sky-50 text-sm font-bold text-sky-900 ring-1 ring-sky-200 ring-inset">

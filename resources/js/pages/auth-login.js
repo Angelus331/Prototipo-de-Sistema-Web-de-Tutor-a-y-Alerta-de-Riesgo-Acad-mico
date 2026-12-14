@@ -1,6 +1,5 @@
 import { api } from '../api';
 
-// Coincide con tutoria.otp_expiracion_minutos; el backend no devuelve la expiración.
 const SEGUNDOS_OTP = 10 * 60;
 
 export default () => ({
@@ -9,6 +8,7 @@ export default () => ({
     password: '',
     verPassword: false,
     codigo: '',
+    digitos: ['', '', '', '', '', ''],
     tokenTemporal: null,
     destino: '',
     segundos: 0,
@@ -48,6 +48,47 @@ export default () => ({
         this.aviso = '';
     },
 
+    reiniciarDigitos() {
+        this.digitos = ['', '', '', '', '', ''];
+        this.codigo = '';
+    },
+
+    actualizarDigito(indice, evento) {
+        const soloNumeros = (evento.target.value || '').replace(/\D/g, '');
+        if (!soloNumeros) {
+            this.digitos[indice] = '';
+            this.codigo = this.digitos.join('');
+            return;
+        }
+
+        const caracteres = soloNumeros.slice(0, 6 - indice).split('');
+        caracteres.forEach((c, offset) => {
+            this.digitos[indice + offset] = c;
+        });
+        this.codigo = this.digitos.join('');
+
+        const siguiente = Math.min(5, indice + caracteres.length);
+        this.$nextTick(() => this.$refs[`otp${siguiente}`]?.focus());
+    },
+
+    retrocederDigito(indice, evento) {
+        if (evento.key === 'Backspace' && !this.digitos[indice] && indice > 0) {
+            this.digitos[indice - 1] = '';
+            this.codigo = this.digitos.join('');
+            this.$nextTick(() => this.$refs[`otp${indice - 1}`]?.focus());
+        }
+    },
+
+    pegarOtp(evento) {
+        const texto = (evento.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+        if (!texto) return;
+        evento.preventDefault();
+        this.digitos = Array.from({ length: 6 }, (_, i) => texto[i] || '');
+        this.codigo = this.digitos.join('');
+        const foco = Math.min(5, texto.length);
+        this.$nextTick(() => this.$refs[`otp${foco}`]?.focus());
+    },
+
     iniciarContador() {
         clearInterval(this.temporizador);
         const limite = Date.now() + SEGUNDOS_OTP * 1000;
@@ -76,14 +117,13 @@ export default () => ({
 
             this.tokenTemporal = data.token_temporal;
             this.destino = data.destino_otp;
-            this.codigo = '';
+            this.reiniciarDigitos();
             this.paso = 'otp';
             this.iniciarContador();
-            this.$nextTick(() => this.$refs.codigo.focus());
+            this.$nextTick(() => this.$refs.otp0?.focus());
         } catch (error) {
             this.paso = 'credenciales';
             this.errores = error.errores;
-            // En credenciales inválidas el texto útil viene en errores.email.
             this.error = error.errores.email?.[0] ?? error.message;
             this.cuentaPendiente = error.data?.estado_cuenta === 'pendiente_activacion';
         } finally {
@@ -95,9 +135,10 @@ export default () => ({
         if (this.cargando) return;
 
         this.limpiarMensajes();
+        this.codigo = this.digitos.join('');
 
         if (!/^\d{6}$/.test(this.codigo)) {
-            this.errores = { codigo_otp: ['El código tiene 6 dígitos.'] };
+            this.errores = { codigo_otp: ['Ingresa los 6 dígitos del código de verificación.'] };
             return;
         }
 
@@ -115,13 +156,14 @@ export default () => ({
             window.location.assign(data.ruta_inicio || this.$store.auth.homePath());
         } catch (error) {
             this.errores = error.errores;
-            this.codigo = '';
+            this.reiniciarDigitos();
 
             if (error.status === 429) {
                 this.volver();
                 this.error = `${error.message} Inicia sesión otra vez para recibir un código nuevo.`;
             } else {
                 this.error = error.message;
+                this.$nextTick(() => this.$refs.otp0?.focus());
             }
         } finally {
             this.cargando = false;
@@ -133,6 +175,7 @@ export default () => ({
         this.limpiarMensajes();
         this.paso = 'credenciales';
         this.password = '';
+        this.reiniciarDigitos();
         this.tokenTemporal = null;
     },
 

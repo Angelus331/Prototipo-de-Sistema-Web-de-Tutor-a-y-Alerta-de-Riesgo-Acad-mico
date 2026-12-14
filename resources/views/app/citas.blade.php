@@ -9,7 +9,9 @@
             @endif
         </div>
 
-        @include('app.partials.citas.formulario')
+        @if ($rol !== 'tutor')
+            @include('app.partials.citas.formulario')
+        @endif
 
         @include('app.partials.citas.listado')
 

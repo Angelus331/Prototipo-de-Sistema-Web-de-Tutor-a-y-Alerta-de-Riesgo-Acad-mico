@@ -1,4 +1,4 @@
-@props(['titulo' => null])
+@props(['titulo' => null, 'subtitulo' => null])
 
 <section {{ $attributes->class('rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm ring-1 ring-slate-900/5 sm:p-6') }}>
     @if ($titulo)
