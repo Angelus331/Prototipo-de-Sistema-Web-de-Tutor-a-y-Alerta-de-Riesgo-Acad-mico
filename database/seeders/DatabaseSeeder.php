@@ -79,6 +79,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call(EstudiantesDemoSeeder::class);
+        $this->call(TutorSistemasSeeder::class);
     }
 
     // Lunes a sábado, en turno de mañana y de tarde, para poder agendar sin pasos previos.

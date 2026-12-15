@@ -17,13 +17,13 @@ class SeederTest extends TestCase
         // Volver a sembrar no debe duplicar horarios.
         $this->seed();
 
-        $this->assertSame(2, Tutor::count());
+        $this->assertSame(3, Tutor::count());
 
         foreach (Tutor::with('horarios')->get() as $tutor) {
             $this->assertCount(12, $tutor->horarios);
             $this->assertSame([1, 2, 3, 4, 5, 6], $tutor->horarios->pluck('dia_semana')->map(fn ($d) => (int) $d)->unique()->sort()->values()->all());
         }
 
-        $this->assertSame(24, HorarioTutor::where('activo', true)->count());
+        $this->assertSame(36, HorarioTutor::where('activo', true)->count());
     }
 }
