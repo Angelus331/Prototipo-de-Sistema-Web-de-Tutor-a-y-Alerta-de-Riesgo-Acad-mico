@@ -28,3 +28,6 @@ Thumbs.db
 *.pem
 *.key
 *.p12
+
+# Datos personales de estudiantes demo (no publicar)
+database/seeders/data/estudiantes_demo.csv

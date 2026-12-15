@@ -115,6 +115,13 @@ export default () => ({
                 body: { email: this.email.trim(), password: this.password },
             });
 
+            if (data.access_token) {
+                this.password = '';
+                this.$store.auth.setSession(data.access_token, data.usuario);
+                window.location.assign(data.ruta_inicio || this.$store.auth.homePath());
+                return;
+            }
+
             this.tokenTemporal = data.token_temporal;
             this.destino = data.destino_otp;
             this.reiniciarDigitos();

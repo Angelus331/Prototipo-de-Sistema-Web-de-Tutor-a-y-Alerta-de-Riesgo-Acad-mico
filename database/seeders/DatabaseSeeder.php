@@ -77,6 +77,8 @@ class DatabaseSeeder extends Seeder
             'estado_cuenta' => EstadoCuenta::ACTIVA,
             'mfa_habilitado' => true, 'activo' => true, 'activated_at' => now(),
         ]);
+
+        $this->call(EstudiantesDemoSeeder::class);
     }
 
     // Lunes a sábado, en turno de mañana y de tarde, para poder agendar sin pasos previos.

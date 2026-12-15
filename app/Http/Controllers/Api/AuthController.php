@@ -79,6 +79,21 @@ class AuthController extends Controller
             return $this->fail('Cuenta no activa.', [], 403);
         }
 
+        if (! $user->mfa_habilitado) {
+            $user->forceFill([
+                'otp_codigo_hash' => null,
+                'otp_expira_en' => null,
+                'otp_intentos' => 0,
+                'otp_bloqueado_hasta' => null,
+                'ultimo_acceso_at' => now(),
+            ])->save();
+            $user->tokens()->delete();
+            $token = $user->createToken('api')->plainTextToken;
+            $this->audit->log($user->id, 'auth.login.sin_mfa', 'users', $user->id, [], $request);
+
+            return $this->ok($this->respuestaAutenticacion($user, $token), 'Autenticación exitosa.');
+        }
+
         $code = (string) random_int(100000, 999999);
         $minutes = (int) config('tutoria.otp_expiracion_minutos', 10);
         $user->forceFill([
@@ -151,19 +166,7 @@ class AuthController extends Controller
         $token = $user->createToken('api')->plainTextToken;
         $this->audit->log($user->id, 'auth.otp.verificado', 'users', $user->id, [], $request);
 
-        return $this->ok([
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'usuario' => [
-                'id' => $user->id,
-                'nombres' => $user->nombres,
-                'apellidos' => $user->apellidos,
-                'email' => $user->email,
-                'rol' => $user->rol?->value ?? $user->rol,
-                'tipo_especialista' => $user->tutor?->tipo_especialista?->value,
-            ],
-            'ruta_inicio' => $this->rutaInicio($user->rol?->value ?? $user->rol),
-        ], 'Autenticación exitosa.');
+        return $this->ok($this->respuestaAutenticacion($user, $token), 'Autenticación exitosa.');
     }
 
     public function activarCuenta(Request $request)
@@ -239,6 +242,23 @@ class AuthController extends Controller
             'estado_cuenta' => $u->estado_cuenta?->value ?? $u->estado_cuenta,
             'tipo_especialista' => $u->tutor?->tipo_especialista?->value,
         ]);
+    }
+
+    private function respuestaAutenticacion(User $user, string $token): array
+    {
+        return [
+            'access_token' => $token,
+            'token_type' => 'Bearer',
+            'usuario' => [
+                'id' => $user->id,
+                'nombres' => $user->nombres,
+                'apellidos' => $user->apellidos,
+                'email' => $user->email,
+                'rol' => $user->rol?->value ?? $user->rol,
+                'tipo_especialista' => $user->tutor?->tipo_especialista?->value,
+            ],
+            'ruta_inicio' => $this->rutaInicio($user->rol?->value ?? $user->rol),
+        ];
     }
 
     private function puedeIniciarSesion(User $user): bool

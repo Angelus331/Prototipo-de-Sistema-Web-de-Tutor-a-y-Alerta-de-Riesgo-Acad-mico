@@ -82,6 +82,21 @@ class AutenticacionTest extends TestCase
         ])->assertOk()->assertJsonPath('data.requiere_mfa', true);
     }
 
+    public function test_un_usuario_sin_mfa_inicia_sesion_directamente_sin_otp(): void
+    {
+        $user = $this->usuario(RolUsuario::ESTUDIANTE, ['mfa_habilitado' => false]);
+
+        $this->iniciarSesion($user)
+            ->assertOk()
+            ->assertJsonMissingPath('data.requiere_mfa')
+            ->assertJsonStructure([
+                'data' => ['access_token', 'token_type', 'usuario', 'ruta_inicio'],
+            ]);
+
+        Notification::assertNothingSent();
+        $this->assertNotNull($user->fresh()->ultimo_acceso_at);
+    }
+
     public function test_credenciales_invalidas_no_marcan_cuenta_pendiente(): void
     {
         $this->iniciarSesion($this->usuario(RolUsuario::ESTUDIANTE), 'incorrecta')
